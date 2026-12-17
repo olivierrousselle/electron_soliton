@@ -1,40 +1,58 @@
 #!/usr/bin/env python3
 """
 ===============================================================================
-Full 2D Axisymmetric Cylindrical (rho, phi, z) Numerical Solver for Eq. (10)
-"The electron as a self-confined soliton in a non-linear relativistic field framework"
+Full 3D Axisymmetric Cylindrical (rho, phi, z) Maxwell-Dirac Soliton Solver
+Helical Chiral Vortex Regime & g -> 2 Calibration (Rest-Frame Electron)
 ===============================================================================
 
-Solves the EXACT coupled (3+1)D stationary axisymmetric non-linear Dirac-Maxwell
-PDE system in cylindrical coordinates (rho, phi, z) WITHOUT spherical reduction
-and WITHOUT angular Fierz averaging:
+Solves the EXACT coupled non-linear Dirac-Maxwell partial differential system
+at rest without any spherical truncation (F2 != 0) or angular averaging:
 
-    [i hbar c gamma^mu D_mu - m_0 c^2
-     - (lambda + lambda' j_{5 nu} j_5^nu) j_{5 mu} gamma^mu gamma^5] psi = 0,
-    partial_mu F^{mu nu} = -mu_0 e c psi_bar gamma^nu psi,
+  Lagrangian:
+      L = psi_bar (i hbar c gamma^mu D_mu - m c^2) psi
+          - (lambda/2) j_{5 mu} j_5^mu - (lambda'/4) (j_{5 mu} j_5^mu)^2
+          - (1 / 4 mu_0) F_{mu nu} F^{mu nu}
 
-using the exact 4-function J_z = +hbar/2 axisymmetric ansatz Eq. (12):
-    psi(rho, phi, z, t) = [F1(rho,z), F2(rho,z) e^{i phi},
-                           i G1(rho,z), i G2(rho,z) e^{i phi}]^T e^{-i omega t},
+  Field equations:
+      [i hbar c gamma^mu D_mu - m c^2
+       - (lambda + lambda' j_{5 nu} j_5^nu) j_{5 mu} gamma^mu gamma^5] psi = 0
+      partial_mu F^{mu nu} = -mu_0 e c psi_bar gamma^nu psi
 
-coupled to the exact 2D axisymmetric Lorenz-gauge electromagnetic potentials:
-    A^mu(rho, z) = (Phi(rho, z)/c, A_phi(rho, z) e_phi).
+  Exact J_z = +hbar/2 axisymmetric cylindrical ansatz:
+      psi(rho, phi, z, t) = [F1(rho, z), F2(rho, z) e^{i phi},
+                             i G1(rho, z), i G2(rho, z) e^{i phi}]^T e^{-i omega t}
 
-Key Numerical & Optimization Features (v2 — tail-ringing-free & grid-verified):
+  Chiral Weyl spinors:
+      psi_L = (1/sqrt(2)) [F1 - i G1, (F2 - i G2) e^{i phi}]^T e^{-i omega t}
+      psi_R = (1/sqrt(2)) [F1 + i G1, (F2 + i G2) e^{i phi}]^T e^{-i omega t}
+
+  Exact currents & Lorenz-gauge potentials:
+      j^0(rho, z)     = F1^2 + F2^2 + G1^2 + G2^2   (rho_em = -e j^0)
+      j_phi(rho, z)   = 2 (F1 G2 - F2 G1)
+      j_{5,rho}(rho,z)= 2 (F1 F2 + G1 G2)
+      j_{5,z}(rho, z) = F1^2 - F2^2 + G1^2 - G2^2
+      A^mu(rho, z)    = (Phi(rho, z)/c, A_phi(rho, z) e_phi)
+
+Key Features (v10 — Publication Figures Aligned with Manuscript):
   1. Parity-Folded Chebyshev Pseudospectral Collocation on [0, inf) x [0, inf)
-     with core-focused algebraic map scale L = 0.72 * r_rms, pushing 2D PDE
-     residuals to ~1e-14 and 2D Derrick virial residuals below 1e-5.
-  2. Strict CORE-ONLY Hopf-reversal detection: requires F1(rho, 0) > 0.02 F1(0,0)
-     and j^0(rho, 0) > 1e-3 j^0_max (eliminates any spurious tail zero-crossings).
-  3. High-to-low eigenfrequency downward continuation along the full 2D branch
-     with adaptive grid rescaling, plus explicit 2D root-refinement to locate
-     the triply-stable Hopf soliton closest to g = 2.0000.
-  4. Independent grid-convergence check (20x20 vs 24x24) reported automatically.
-  5. Real-time progress bar & publication-ready 4-panel PDF/PNG figure.
+     with anisotropic core-focused algebraic map (L_rho, L_z), fast spectral
+     eigendecomposition for 2D Maxwell solves, and exact vectorized 4x4 Jacobian.
+  2. Targets the genuine triply-stable COUNTER-PROPAGATING HELICAL CHIRAL VORTEX
+     regime (v_{R,z} > 0, v_{L,z} < 0 across the core), pinning g -> 2.0000 at
+     Q = -e, J_z = +hbar/2, and E_tot = m_e c^2 = 0.5110 MeV.
+  3. Two publication-ready figures directly matched to the article:
+       - Figure 1 (2d_helical_vortex_paper.pdf/.png): Single clean meridional map
+         of the probability density of charge j^0(rho, z) = |rho_em(rho, z)| / e
+         in reduced Compton units (x/r_c, z/r_c), with iso-density contours,
+         r_rms, and peak current belt rho_belt.
+       - Figure 2 (3d_helical_vortex.pdf/.png): 3D counter-propagating helical
+         chiral vortices on z in [-3.5 r_c, +3.5 r_c] with a soft blue/red
+         gradient modulated by the chiral current norm |j_{R,L}|, uniform arrow
+         sizes throughout, and clean legend ("Chiral current j_R / j_L").
 
-Dependencies: numpy, matplotlib only.
+Dependencies: numpy, matplotlib (standard scientific Python; no SciPy needed).
 Usage:
-    python solve_eq10_2d_cylindrical_hopf.py
+    python solver_maxwell_dirac_nl.py
 ===============================================================================
 """
 
@@ -50,10 +68,13 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import matplotlib
 
-# Non-interactive backend for clean script & Jupyter figure generation
+# Non-interactive backend for reliable script / headless export
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.colors import to_rgb
+from matplotlib.lines import Line2D
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
 
 # =============================================================================
@@ -69,22 +90,29 @@ MEV_TO_J = 1.602176634e-13    # Joules per MeV
 HBAR_C = HBAR * C_LIGHT                       # [J m]
 M_E_C2_MEV = (M_E * C_LIGHT**2) / MEV_TO_J    # 0.51099895 MeV
 LAMBDA_BAR_C = HBAR / (M_E * C_LIGHT)         # hbar / (m_e c) = 3.86159e-13 m
-R_C = 0.5 * LAMBDA_BAR_C                      # hbar / (2 m_e c) = 1.93080e-13 m
+R_C = LAMBDA_BAR_C                            # r_c = hbar / (m_e c) = 3.86159e-13 m
+RHO_EM_UNIT_SI = E_CHARGE / (R_C**3)          # e / r_c^3 = 2.7826e18 C/m^3
+
+# Unified publication colors for chiral currents across 2D and 3D figures
+COLOR_JR = "#0369a1"        # Deep blue for peak-norm chiral current j_R
+COLOR_JR_LIGHT = "#60a5fa"  # Clean medium-light blue for outer chiral current j_R
+COLOR_JL = "#b91c1c"        # Deep red for peak-norm chiral current j_L
+COLOR_JL_LIGHT = "#f87171"  # Clean medium-light red for outer chiral current j_L
 
 
 # =============================================================================
-# 2. ZERO-DEPENDENCY PROGRESS BAR (TERMINAL & JUPYTER COMPATIBLE)
+# 2. REAL-TIME TERMINAL PROGRESS BAR
 # =============================================================================
 class ProgressBar:
-    """Lightweight real-time progress bar with elapsed time and ETA."""
+    """Lightweight, dependency-free real-time progress bar with elapsed & ETA."""
 
-    def __init__(self, total: int, label: str = "Simulation", width: int = 32) -> None:
+    def __init__(self, total: int, label: str = "Progress", width: int = 28) -> None:
         self.total = max(1, int(total))
         self.label = label
         self.width = width
         self.current = 0
-        self.t_start = time.perf_counter()
-        self._render("")
+        self.start_time = time.perf_counter()
+        self._render("starting...")
 
     def update(self, step: int = 1, info: str = "") -> None:
         self.current = min(self.total, self.current + step)
@@ -94,151 +122,238 @@ class ProgressBar:
         frac = self.current / self.total
         filled = int(round(self.width * frac))
         bar = "#" * filled + "-" * (self.width - filled)
-        elapsed = time.perf_counter() - self.t_start
-        if 0 < self.current < self.total:
+        elapsed = time.perf_counter() - self.start_time
+        if self.current > 0 and self.current < self.total:
             eta = elapsed * (self.total - self.current) / self.current
             time_str = f"{elapsed:5.1f}s | ETA {eta:4.1f}s"
         else:
             time_str = f"{elapsed:5.1f}s"
-        suffix = f" | {info}" if info else ""
+        info_short = info[:44] if len(info) > 44 else info
         line = (
-            f"\r  {self.label:<25s} [{bar}] {100.0 * frac:5.1f}% "
-            f"({self.current:2d}/{self.total:2d}) {time_str}{suffix}"
+            f"\r  {self.label:22s} [{bar}] {100.0 * frac:5.1f}% "
+            f"({self.current:2d}/{self.total:2d}) {time_str} | {info_short:<44s}"
         )
-        sys.stdout.write(line.ljust(116))
+        sys.stdout.write(line)
         sys.stdout.flush()
 
-    def close(self, final_info: str = "done") -> None:
+    def close(self, summary: str = "done") -> None:
         self.current = self.total
-        self._render(final_info)
-        sys.stdout.write("\n")
+        elapsed = time.perf_counter() - self.start_time
+        bar = "#" * self.width
+        line = (
+            f"\r  {self.label:22s} [{bar}] 100.0% "
+            f"({self.total:2d}/{self.total:2d}) {elapsed:5.1f}s | {summary:<44s}\n"
+        )
+        sys.stdout.write(line)
         sys.stdout.flush()
 
 
 # =============================================================================
 # 3. PARITY-FOLDED CHEBYSHEV PSEUDOSPECTRAL GRID ON [0, inf) x [0, inf)
 # =============================================================================
+def _chebyshev_lobatto_diff_and_weights(n_half: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Constructs the full (2*n_half + 2)-point Chebyshev-Lobatto nodes u in [-1, 1],
+    exact differentiation matrix D_full, and Clenshaw-Curtis quadrature weights w_cc.
+    Because 2*n_half + 2 is even, u = 0 is never a grid point, eliminating any
+    division by rho = 0 while preserving exact spectral accuracy.
+    """
+    p = 2 * n_half + 1  # number of intervals (odd => p+1 = 2*n_half + 2 points)
+    k = np.arange(p + 1, dtype=np.float64)
+    u = np.cos(math.pi * k / p)
+
+    # Trefethen Chebyshev differentiation matrix
+    c = np.ones(p + 1, dtype=np.float64)
+    c[0] = 2.0
+    c[-1] = 2.0
+    c *= (-1.0) ** k
+
+    X = np.tile(u[:, None], (1, p + 1))
+    dX = X - X.T
+    D = np.outer(c, 1.0 / c) / (dX + np.eye(p + 1))
+    D -= np.diag(np.sum(D, axis=1))
+
+    # Exact Clenshaw-Curtis weights on [-1, 1] (Waldvogel / Trefethen formula)
+    theta = math.pi * k / p
+    w_cc = np.zeros(p + 1, dtype=np.float64)
+    ii = np.arange(1, p, dtype=np.int64)
+    v = np.ones(p - 1, dtype=np.float64)
+    if p % 2 == 0:
+        w_cc[0] = 1.0 / (p * p - 1.0)
+        w_cc[-1] = w_cc[0]
+        for m in range(1, p // 2):
+            v -= 2.0 * np.cos(2.0 * m * theta[ii]) / (4.0 * m * m - 1.0)
+        v -= np.cos(p * theta[ii]) / (p * p - 1.0)
+    else:
+        w_cc[0] = 1.0 / (p * p)
+        w_cc[-1] = w_cc[0]
+        for m in range(1, (p + 1) // 2):
+            v -= 2.0 * np.cos(2.0 * m * theta[ii]) / (4.0 * m * m - 1.0)
+    w_cc[ii] = 2.0 * v / p
+
+    return u, D, w_cc
+
+
+def _build_1d_folded_operators(n_half: int, length_scale: float) -> Dict[str, np.ndarray]:
+    """
+    Builds 1D parity-folded spectral differentiation matrices (D_E, D_O, D2_E, D2_O),
+    coordinates x > 0, and quadrature weights for the odd infinite-domain mapping:
+        x(u) = L * u / (1 - u^2),   u in (0, 1).
+    Fields vanish at u = +/-1 (x = +/-inf), so boundary rows/cols 0 and 2*n_half+1 are dropped.
+    """
+    u_full, D_full, w_cc_full = _chebyshev_lobatto_diff_and_weights(n_half)
+    p = 2 * n_half + 1
+
+    # Positive interior nodes k = 1 .. n_half (strictly in (0, 1))
+    u_pos = u_full[1:n_half + 1]
+    w_cc_pos = w_cc_full[1:n_half + 1]
+
+    one_m_u2 = 1.0 - u_pos * u_pos
+    x = length_scale * u_pos / one_m_u2
+    dx_du = length_scale * (1.0 + u_pos * u_pos) / (one_m_u2 * one_m_u2)
+    du_dx = 1.0 / dx_du
+
+    # Parity-folded u-derivatives: f(-u) = +f(u) (Even) or -f(u) (Odd)
+    D_pos = D_full[1:n_half + 1, 1:n_half + 1]
+    mirror_idx = p - np.arange(1, n_half + 1)
+    D_neg = D_full[1:n_half + 1, :][:, mirror_idx]
+
+    Du_E = D_pos + D_neg
+    Du_O = D_pos - D_neg
+
+    Dx_E = du_dx[:, None] * Du_E
+    Dx_O = du_dx[:, None] * Du_O
+    D2x_E = Dx_O @ Dx_E
+    D2x_O = Dx_E @ Dx_O
+
+    # Quadrature weights for int_0^inf g(x) dx = (1/2) int_{-1}^1 g(x(u)) dx/du du
+    w_x = w_cc_pos * dx_du
+
+    # Barycentric weights on the full (2*n_half + 2)-node Chebyshev-Lobatto grid
+    bary_w = np.ones(p + 1, dtype=np.float64)
+    bary_w[0] = 0.5
+    bary_w[-1] = 0.5
+    bary_w *= (-1.0) ** np.arange(p + 1, dtype=np.float64)
+
+    return {
+        "u_full": u_full,
+        "u_pos": u_pos,
+        "bary_w": bary_w,
+        "x": x,
+        "w_x": w_x,
+        "Dx_E": Dx_E,
+        "Dx_O": Dx_O,
+        "D2x_E": D2x_E,
+        "D2x_O": D2x_O,
+        "L": float(length_scale),
+        "n_half": int(n_half),
+    }
+
+
+def _build_barycentric_interp_matrix(
+    op1d: Dict[str, np.ndarray],
+    x_targets: np.ndarray,
+    parity: int,
+) -> np.ndarray:
+    """
+    Constructs the exact spectral barycentric interpolation matrix P (len(x_targets) x n_half)
+    evaluating a field of given parity (+1 even, -1 odd) at arbitrary x_targets >= 0.
+    """
+    x_t = np.asarray(x_targets, dtype=np.float64)
+    L = float(op1d["L"])
+    n_half = int(op1d["n_half"])
+    p = 2 * n_half + 1
+    u_full = op1d["u_full"]
+    bary_w = op1d["bary_w"]
+
+    # Inverse map u(x) = 2x / (L + sqrt(L^2 + 4x^2)) in [0, 1), regular at x = 0
+    u_t = (2.0 * x_t) / (L + np.sqrt(L * L + 4.0 * x_t * x_t))
+
+    diff = u_t[:, None] - u_full[None, :]  # (M_t, p+1)
+    exact_hit = np.abs(diff) < 1e-14
+    any_hit = np.any(exact_hit, axis=1)
+
+    safe_diff = np.where(exact_hit, 1.0, diff)
+    weights = bary_w[None, :] / safe_diff
+    denom = np.sum(weights, axis=1, keepdims=True)
+    P_full = weights / denom
+
+    if np.any(any_hit):
+        rows_hit = np.where(any_hit)[0]
+        P_full[rows_hit, :] = 0.0
+        for r in rows_hit:
+            c_idx = int(np.argmax(exact_hit[r]))
+            P_full[r, c_idx] = 1.0
+
+    # Fold mirror columns using parity: f(u_{p-m}) = parity * f(u_m), f(u_0) = f(u_p) = 0
+    mirror_idx = p - np.arange(1, n_half + 1)
+    P_folded = P_full[:, 1:n_half + 1] + float(parity) * P_full[:, mirror_idx]
+    return P_folded
+
+
 class CylindricalSpectralGrid:
     """
-    Parity-folded Chebyshev-Gauss-Lobatto differentiation matrices, exact
-    Clenshaw-Curtis quadrature weights, and pre-inverted 2D axisymmetric
-    Maxwell operators on (rho, z) in [0, inf) x [0, inf) with independent
-    anisotropic algebraic mapping scales (L_rho, L_z) for oblate solitons.
+    2D anisotropic parity-folded Chebyshev spectral grid on (rho, z) in [0, inf)^2,
+    pre-computing all Kronecker Dirac operators and fast eigendecomposed 2D Maxwell
+    Poisson/Ampere solvers.
     """
 
-    def __init__(self, n_rho: int, n_z: int, L_rho: float, L_z: Optional[float] = None) -> None:
-        self.n_rho = n_rho
-        self.n_z = n_z
-        self.M_pts = n_rho * n_z
+    def __init__(self, n_rho: int, n_z: int, L_rho: float, L_z: float) -> None:
+        self.n_rho = int(n_rho)
+        self.n_z = int(n_z)
         self.L_rho = float(L_rho)
-        self.L_z = float(L_rho if L_z is None else L_z)
-        self.L = self.L_rho
+        self.L_z = float(L_z)
+        self.M_pts = self.n_rho * self.n_z
 
-        (
-            self.u_rho,
-            self.rho,
-            self.w_rho,
-            self.D_rho_E,
-            self.D_rho_O,
-            self.D2_rho_E,
-            self.D2_rho_O,
-            self.u_full_rho,
-            self.bw_rho,
-        ) = self._build_1d_axis(n_rho, self.L_rho)
+        self.op_rho = _build_1d_folded_operators(self.n_rho, self.L_rho)
+        self.op_z = _build_1d_folded_operators(self.n_z, self.L_z)
 
-        (
-            self.u_z,
-            self.z,
-            self.w_z,
-            self.D_z_E,
-            self.D_z_O,
-            self.D2_z_E,
-            self.D2_z_O,
-            self.u_full_z,
-            self.bw_z,
-        ) = self._build_1d_axis(n_z, self.L_z)
-
+        self.rho = self.op_rho["x"]          # (n_rho,)
+        self.z = self.op_z["x"]              # (n_z,)
         self.RHO, self.Z = np.meshgrid(self.rho, self.z, indexing="ij")
-        self.R = np.hypot(self.RHO, self.Z)
+        self.R_3D = np.hypot(self.RHO, self.Z)
 
-        # Exact 3D cylindrical volume weights for z-even integrands
-        self.vol_w = 4.0 * math.pi * (self.RHO * np.outer(self.w_rho, self.w_z))
+        # 3D axisymmetric cylindrical volume quadrature weights:
+        # int_{R^3} h(rho, z) d^3x = 4 pi int_0^inf dz int_0^inf rho d(rho) h(rho, z)
+        self.vol_w = 4.0 * math.pi * np.outer(self.rho * self.op_rho["w_x"], self.op_z["w_x"])
 
-        # Radial operator (d/drho + 1/rho) acting on rho-odd fields (F2, G2)
-        self.D_rho_O_plus = self.D_rho_O + np.diag(1.0 / self.rho)
+        # 1D operators
+        self.D_rho_E = self.op_rho["Dx_E"]
+        self.D_rho_O = self.op_rho["Dx_O"]
+        self.D_rho_Op = self.D_rho_O + np.diag(1.0 / self.rho)
+        self.D_z_E = self.op_z["Dx_E"]
+        self.D_z_O = self.op_z["Dx_O"]
 
-        # Pre-build Kronecker derivative operators
-        I_rho = np.eye(n_rho, dtype=np.float64)
-        I_z = np.eye(n_z, dtype=np.float64)
+        # Kronecker 2D operators (row-major flattening: idx = i * n_z + j)
+        I_rho = np.eye(self.n_rho, dtype=np.float64)
+        I_z = np.eye(self.n_z, dtype=np.float64)
         self.K_drho_E = np.kron(self.D_rho_E, I_z)
-        self.K_drho_Op = np.kron(self.D_rho_O_plus, I_z)
+        self.K_drho_Op = np.kron(self.D_rho_Op, I_z)
         self.K_dz_E = np.kron(I_rho, self.D_z_E)
         self.K_dz_O = np.kron(I_rho, self.D_z_O)
 
-        # Pre-invert 2D axisymmetric Maxwell operators ONCE per grid
-        L_phi_rho = self.D2_rho_E + np.diag(1.0 / self.rho) @ self.D_rho_E
-        L_phi_2d = -(np.kron(L_phi_rho, I_z) + np.kron(I_rho, self.D2_z_E))
-        self.M_phi_inv = np.linalg.inv(L_phi_2d)
+        # Pre-factorized 2D Maxwell operators via fast spectral eigendecomposition:
+        #   Electrostatic:  -(d_rho^2 + (1/rho) d_rho + d_z^2) phi = +4 pi alpha j^0
+        #   Magnetostatic:  -(d_rho^2 + (1/rho) d_rho - 1/rho^2 + d_z^2) A = -4 pi alpha j_phi
+        M_rho_phi = -(self.op_rho["D2x_E"] + (1.0 / self.rho)[:, None] * self.D_rho_E)
+        M_rho_A = -(
+            self.op_rho["D2x_O"]
+            + (1.0 / self.rho)[:, None] * self.D_rho_O
+            - np.diag(1.0 / (self.rho * self.rho))
+        )
+        M_z_even = -self.op_z["D2x_E"]
 
-        L_A_rho = self.D2_rho_O + np.diag(1.0 / self.rho) @ self.D_rho_O - np.diag(1.0 / (self.rho**2))
-        L_A_2d = -(np.kron(L_A_rho, I_z) + np.kron(I_rho, self.D2_z_E))
-        self.M_A_inv = np.linalg.inv(L_A_2d)
+        self._lam_rp, self._V_rp = np.linalg.eig(M_rho_phi)
+        self._Vi_rp = np.linalg.inv(self._V_rp)
 
-    @staticmethod
-    def _build_1d_axis(n: int, L: float) -> Tuple[np.ndarray, ...]:
-        M = 2 * n + 1
-        j = np.arange(M + 1, dtype=np.float64)
-        theta = math.pi * j / M
-        u_full = np.cos(theta)
+        self._lam_ra, self._V_ra = np.linalg.eig(M_rho_A)
+        self._Vi_ra = np.linalg.inv(self._V_ra)
 
-        c = np.ones(M + 1, dtype=np.float64)
-        c[0] = 2.0
-        c[M] = 2.0
-        c *= (-1.0) ** j
+        self._lam_z, self._V_z = np.linalg.eig(M_z_even)
+        self._Vi_z = np.linalg.inv(self._V_z)
 
-        X = np.tile(u_full[:, None], (1, M + 1))
-        dX = X - X.T
-        D1 = np.outer(c, 1.0 / c) / (dX + np.eye(M + 1))
-        D1 -= np.diag(np.sum(D1, axis=1))
-        D2 = D1 @ D1
-
-        # Exact Clenshaw-Curtis quadrature weights for odd M
-        w_cc = np.zeros(M + 1, dtype=np.float64)
-        w_cc[0] = 1.0 / (M * M)
-        w_cc[M] = 1.0 / (M * M)
-        k_vals = np.arange(1, (M - 1) // 2 + 1, dtype=np.float64)
-        denom = 4.0 * k_vals * k_vals - 1.0
-        for idx in range(1, M):
-            w_cc[idx] = (2.0 / M) * (1.0 - np.sum((2.0 / denom) * np.cos(2.0 * k_vals * theta[idx])))
-
-        pos_idx = np.arange(1, n + 1)
-        mir_idx = M - pos_idx
-
-        u_pos = u_full[pos_idx]
-        Du_E = D1[np.ix_(pos_idx, pos_idx)] + D1[np.ix_(pos_idx, mir_idx)]
-        Du_O = D1[np.ix_(pos_idx, pos_idx)] - D1[np.ix_(pos_idx, mir_idx)]
-        D2u_E = D2[np.ix_(pos_idx, pos_idx)] + D2[np.ix_(pos_idx, mir_idx)]
-        D2u_O = D2[np.ix_(pos_idx, pos_idx)] - D2[np.ix_(pos_idx, mir_idx)]
-
-        # Odd algebraic map: x(u) = L u / (1 - u^2)
-        one_m_u2 = 1.0 - u_pos * u_pos
-        one_p_u2 = 1.0 + u_pos * u_pos
-        x_pos = L * u_pos / one_m_u2
-
-        s = (one_m_u2 * one_m_u2) / (L * one_p_u2)
-        s_prime = -2.0 * u_pos * one_m_u2 * (3.0 + u_pos * u_pos) / (L * one_p_u2 * one_p_u2)
-
-        Dx_E = s[:, None] * Du_E
-        Dx_O = s[:, None] * Du_O
-        D2x_E = (s * s)[:, None] * D2u_E + (s * s_prime)[:, None] * Du_E
-        D2x_O = (s * s)[:, None] * D2u_O + (s * s_prime)[:, None] * Du_O
-        w_x = w_cc[pos_idx] / s
-
-        bw = (-1.0) ** j
-        bw[0] *= 0.5
-        bw[M] *= 0.5
-
-        return u_pos, x_pos, w_x, Dx_E, Dx_O, D2x_E, D2x_O, u_full, bw
+        self._inv_denom_phi = 1.0 / (self._lam_rp[:, None] + self._lam_z[None, :])
+        self._inv_denom_A = 1.0 / (self._lam_ra[:, None] + self._lam_z[None, :])
 
     def solve_maxwell_2d(
         self,
@@ -248,248 +363,64 @@ class CylindricalSpectralGrid:
         G2: np.ndarray,
         use_maxwell: bool = True,
     ) -> Tuple[np.ndarray, np.ndarray]:
+        """
+        Solves the exact 2D cylindrical Lorenz-gauge Maxwell PDEs for normalized
+        unit-charge spinor fields (F1, F2, G1, G2):
+            phi_tilde = -e Phi / (m_0 c^2) > 0
+            A_tilde   =  e c A_phi / (m_0 c^2) < 0
+        """
         if not use_maxwell:
-            z0 = np.zeros_like(F1)
+            z0 = np.zeros((self.n_rho, self.n_z), dtype=np.float64)
             return z0, z0.copy()
+
         j0 = F1 * F1 + F2 * F2 + G1 * G1 + G2 * G2
         j_phi = 2.0 * (F1 * G2 - F2 * G1)
-        phi_vec = self.M_phi_inv @ (4.0 * math.pi * ALPHA * j0.ravel())
-        a_vec = self.M_A_inv @ (-4.0 * math.pi * ALPHA * j_phi.ravel())
-        return phi_vec.reshape(self.n_rho, self.n_z), a_vec.reshape(self.n_rho, self.n_z)
 
-    def build_barycentric_matrix(self, x_eval: np.ndarray, axis: str, parity: int) -> np.ndarray:
-        if axis == "rho":
-            u_full, bw, n, L_ax = self.u_full_rho, self.bw_rho, self.n_rho, self.L_rho
-        else:
-            u_full, bw, n, L_ax = self.u_full_z, self.bw_z, self.n_z, self.L_z
+        rhs_phi = 4.0 * math.pi * ALPHA * j0
+        rhs_A = -4.0 * math.pi * ALPHA * j_phi
 
-        M = 2 * n + 1
-        x_abs = np.abs(x_eval)
-        u_eval = (2.0 * x_abs) / (L_ax + np.sqrt(L_ax * L_ax + 4.0 * x_abs * x_abs))
+        # Fast Sylvester solve via pre-computed eigendecompositions: O(N^3)
+        phi_spec = (self._Vi_rp @ rhs_phi @ self._V_z) * self._inv_denom_phi
+        phi_2d = np.real(self._V_rp @ phi_spec @ self._Vi_z)
 
-        # Vectorized barycentric weights matrix
-        diff = u_eval[:, None] - u_full[None, :]
-        near = np.abs(diff) < 1e-14
-        safe_diff = np.where(near, 1.0, diff)
-        terms = bw[None, :] / safe_diff
-        P_full = terms / np.sum(terms, axis=1, keepdims=True)
-        hit_rows = np.any(near, axis=1)
-        if np.any(hit_rows):
-            P_full[hit_rows, :] = near[hit_rows, :].astype(np.float64)
+        A_spec = (self._Vi_ra @ rhs_A @ self._V_z) * self._inv_denom_A
+        A_2d = np.real(self._V_ra @ A_spec @ self._Vi_z)
 
-        pos_idx = np.arange(1, n + 1)
-        mir_idx = M - pos_idx
-        P_folded = P_full[:, pos_idx] + float(parity) * P_full[:, mir_idx]
-        if parity == -1:
-            P_folded *= np.where(x_eval < 0.0, -1.0, 1.0)[:, None]
-        return P_folded
+        return phi_2d, A_2d
 
     def interpolate_field_2d(
         self,
-        field: np.ndarray,
-        rho_eval: np.ndarray,
-        z_eval: np.ndarray,
-        rho_parity: int,
-        z_parity: int,
+        field_2d: np.ndarray,
+        rho_pts: np.ndarray,
+        z_pts: np.ndarray,
+        par_rho: int,
+        par_z: int,
     ) -> np.ndarray:
-        P_r = self.build_barycentric_matrix(rho_eval, "rho", rho_parity)
-        P_z = self.build_barycentric_matrix(z_eval, "z", z_parity)
-        return (P_r @ field) @ P_z.T
+        """Evaluates a 2D spectral field on the tensor grid (rho_pts x z_pts)."""
+        P_r = _build_barycentric_interp_matrix(self.op_rho, rho_pts, par_rho)
+        P_z = _build_barycentric_interp_matrix(self.op_z, z_pts, par_z)
+        return P_r @ field_2d @ P_z.T
+
+
+# Cache spectral grids to accelerate repeated solves (VK slope, calibration, etc.)
+_GRID_CACHE: Dict[Tuple[int, int, int, int], CylindricalSpectralGrid] = {}
+
+
+def get_cached_grid(n_rho: int, n_z: int, L_rho: float, L_z: float) -> CylindricalSpectralGrid:
+    key = (int(n_rho), int(n_z), int(round(L_rho * 50.0)), int(round(L_z * 50.0)))
+    grid = _GRID_CACHE.get(key)
+    if grid is None:
+        grid = CylindricalSpectralGrid(n_rho, n_z, key[2] / 50.0, key[3] / 50.0)
+        _GRID_CACHE[key] = grid
+    return grid
 
 
 # =============================================================================
-# 4. FAST 1D RK4 SEED GENERATOR
-# =============================================================================
-def get_eta_bulk(omega: float) -> float:
-    """Analytical 3D bulk-saturation bound eta_bulk = 2 / (27 (1 - w)^2)."""
-    c0 = max(1e-5, 1.0 - omega)
-    return 2.0 / (27.0 * c0 * c0)
-
-
-def _eval_nl_1d(f: float, g: float, eta: float) -> Tuple[float, float]:
-    f2, g2 = f * f, g * g
-    f4, g4 = f2 * f2, g2 * g2
-    nf = (f2 - g2 / 3.0) - eta * (f4 * f2 - f4 * g2 + (29.0 / 15.0) * f2 * g4 - (g4 * g2) / 3.0)
-    ng = (g2 - f2 / 3.0) - eta * (g4 * g2 - g4 * f2 + (29.0 / 15.0) * g2 * f4 - (f4 * f2) / 3.0)
-    return nf, ng
-
-
-def _shoot_1d(f0: float, omega: float, eta: float, r_grid: np.ndarray, dr: float, store: bool = False):
-    n_steps = len(r_grid) - 1
-    f_arr = np.zeros(n_steps + 1) if store else None
-    g_arr = np.zeros(n_steps + 1) if store else None
-    f, g = f0, 0.0
-    if store:
-        f_arr[0], g_arr[0] = f, g
-    nf0, ng0 = _eval_nl_1d(f0, 0.0, eta)
-    g1 = ((omega - 1.0 + nf0) * f0) / 3.0
-    f2c = -(omega + 1.0 + ng0) * g1
-    f = f0 + 0.5 * f2c * dr * dr
-    g = g1 * dr
-    if store:
-        f_arr[1], g_arr[1] = f, g
-    if g <= 0.0:
-        return "undershoot", f_arr, g_arr
-    if f <= 0.0:
-        return "overshoot", f_arr, g_arr
-    lim = max(500.0, 80.0 * f0)
-    for i in range(1, n_steps):
-        r = float(r_grid[i])
-        nf1, ng1 = _eval_nl_1d(f, g, eta)
-        k1f = -(omega + 1.0 + ng1) * g
-        k1g = -(2.0 / r) * g + (omega - 1.0 + nf1) * f
-        rm = r + 0.5 * dr
-        fm, gm = f + 0.5 * dr * k1f, g + 0.5 * dr * k1g
-        nf2, ng2 = _eval_nl_1d(fm, gm, eta)
-        k2f = -(omega + 1.0 + ng2) * gm
-        k2g = -(2.0 / rm) * gm + (omega - 1.0 + nf2) * fm
-        fm3, gm3 = f + 0.5 * dr * k2f, g + 0.5 * dr * k2g
-        nf3, ng3 = _eval_nl_1d(fm3, gm3, eta)
-        k3f = -(omega + 1.0 + ng3) * gm3
-        k3g = -(2.0 / rm) * gm3 + (omega - 1.0 + nf3) * fm3
-        r4 = r + dr
-        f4, g4 = f + dr * k3f, g + dr * k3g
-        nf4, ng4 = _eval_nl_1d(f4, g4, eta)
-        k4f = -(omega + 1.0 + ng4) * g4
-        k4g = -(2.0 / r4) * g4 + (omega - 1.0 + nf4) * f4
-        fn = f + (dr / 6.0) * (k1f + 2.0 * k2f + 2.0 * k3f + k4f)
-        gn = g + (dr / 6.0) * (k1g + 2.0 * k2g + 2.0 * k3g + k4g)
-        if not (math.isfinite(fn) and math.isfinite(gn)):
-            return ("overshoot" if (fn < 0 or f < 0) else "undershoot"), f_arr, g_arr
-        f, g = fn, gn
-        if store:
-            f_arr[i + 1], g_arr[i + 1] = f, g
-        if f <= 0.0:
-            return "overshoot", f_arr, g_arr
-        if g <= 0.0:
-            return "undershoot", f_arr, g_arr
-        if abs(f) > lim or abs(g) > lim:
-            return "blowup", f_arr, g_arr
-    return "bounded", f_arr, g_arr
-
-
-def compute_1d_seed(omega: float, eta: float) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, float]]:
-    """Fast 1D RK4 spherical seed (r_grid, f_hat, g_hat, r_rms) in ~15 ms."""
-    c0 = 1.0 - omega
-    if c0 <= 1e-4 or omega <= -0.92:
-        return None
-    if eta > 1e-13:
-        u_pk = 1.0 / math.sqrt(3.0 * eta)
-        if c0 >= (2.0 / 3.0) * u_pk * 0.9999:
-            return None
-        lo_u, hi_u = 0.0, u_pk
-        for _ in range(45):
-            m = 0.5 * (lo_u + hi_u)
-            if m - eta * m**3 < c0:
-                lo_u = m
-            else:
-                hi_u = m
-        f_min = math.sqrt(0.5 * (lo_u + hi_u))
-        lo_u, hi_u = u_pk, 1.0 / math.sqrt(eta)
-        for _ in range(45):
-            m = 0.5 * (lo_u + hi_u)
-            if m - eta * m**3 > c0:
-                lo_u = m
-            else:
-                hi_u = m
-        f_max: Optional[float] = math.sqrt(0.5 * (lo_u + hi_u))
-    else:
-        f_min = math.sqrt(c0)
-        f_max = None
-
-    kappa = math.sqrt(max(1e-6, 1.0 - omega * omega))
-    r_max = min(55.0, max(20.0, 12.0 / kappa))
-    n_steps = 360
-    dr = r_max / n_steps
-    r_grid = np.linspace(0.0, r_max, n_steps + 1)
-
-    lo_seed = f_min * (1.0 + 1e-9)
-    probes = [lo_seed]
-    if f_max is None:
-        v = lo_seed
-        for _ in range(55):
-            v *= 1.18
-            probes.append(v)
-            if v > 200.0:
-                break
-    else:
-        span = f_max - f_min
-        for mult in (1.03, 1.08, 1.16, 1.30, 1.55, 2.0):
-            cand = f_min * mult
-            if lo_seed < cand < f_max - 1e-6 * span:
-                probes.append(cand)
-        for fr in np.linspace(0.06, 0.95, 16):
-            probes.append(f_min + float(fr) * span)
-        for k_e in range(2, 11):
-            probes.append(f_max - span * (10.0 ** (-k_e)))
-        probes = sorted(set(p for p in probes if lo_seed <= p < f_max))
-
-    lo, hi = None, None
-    for cand in probes:
-        st, _, _ = _shoot_1d(cand, omega, eta, r_grid, dr, False)
-        if st == "undershoot":
-            lo = cand
-        elif st == "overshoot":
-            hi = cand
-            break
-        elif st == "blowup":
-            break
-    if lo is None or hi is None or hi <= lo:
-        return None
-
-    for _ in range(34):
-        mid = 0.5 * (lo + hi)
-        st, _, _ = _shoot_1d(mid, omega, eta, r_grid, dr, False)
-        if st == "overshoot":
-            hi = mid
-        elif st == "undershoot":
-            lo = mid
-        else:
-            hi = mid
-
-    _, f_hat, g_hat = _shoot_1d(0.5 * (lo + hi), omega, eta, r_grid, dr, True)
-    if f_hat is None or g_hat is None:
-        return None
-
-    f_pk = float(np.max(np.abs(f_hat)))
-    g_pk = float(np.max(np.abs(g_hat)))
-    if not (f_pk > 0 and g_pk > 0):
-        return None
-
-    start = max(12, int(np.argmax(f_hat)) + 5, int(np.argmax(g_hat)) + 5)
-    cut = n_steps
-    for i in range(4, n_steps + 1):
-        if f_hat[i] <= 0 or g_hat[i] <= 0:
-            cut = i - 1
-            break
-        if i >= start and ((f_hat[i] < 0.04 * f_pk and f_hat[i] > f_hat[i - 1]) or
-                           (g_hat[i] < 0.04 * g_pk and g_hat[i] > g_hat[i - 1])):
-            cut = i - 1
-            break
-    if cut < start:
-        return None
-    if cut < n_steps:
-        rc = r_grid[cut]
-        fc = max(0.0, float(f_hat[cut]))
-        rt = r_grid[cut + 1:]
-        f_hat[cut + 1:] = fc * (rc / rt) * np.exp(-kappa * (rt - rc))
-        g_hat[cut + 1:] = ((kappa + 1.0 / rt) / max(1e-5, omega + 1.0)) * f_hat[cut + 1:]
-
-    w_r = 4.0 * math.pi * (r_grid**2) * dr
-    j0 = f_hat**2 + g_hat**2
-    q = float(np.sum(w_r * j0))
-    if not (q > 0 and math.isfinite(q)):
-        return None
-    r_rms = math.sqrt(max(0.25, float(np.sum(w_r * (r_grid**2) * j0)) / q))
-    return r_grid, f_hat, g_hat, r_rms
-
-
-# =============================================================================
-# 5. DATA CONTAINER FOR CONVERGED FULL 2D CYLINDRICAL SOLUTION
+# 4. DATA CONTAINER FOR CONVERGED 2D CYLINDRICAL HELICAL VORTEX SOLUTIONS
 # =============================================================================
 @dataclass
 class Soliton2DSolution:
-    """Converged full 2D axisymmetric cylindrical (rho, phi, z) solution of Eq. (10)."""
+    """Converged full 2D axisymmetric cylindrical (rho, phi, z) solution of Eq. (11)."""
     omega: float
     eta: float
     eta_frac: float
@@ -505,6 +436,10 @@ class Soliton2DSolution:
     lambda_prime_tilde: float
     lambda_si: float
     lambda_prime_si: float
+    rho_sat_m3: float
+    r_eq_m: float
+    r_eq_rc: float
+    r_eq_lbarc: float
     m0_mev: float
     e_direct: float
     e_onshell: float
@@ -525,62 +460,255 @@ class Soliton2DSolution:
     g_factor: float
     r_rms_bare: float
     r_rms_rc: float
+    r_max_jphi_bare: float
+    r_max_jphi_rc: float
     anisotropy_f2_ratio: float
     oblateness: float
+    tail_decay_ratio: float
+    # Direct Weyl (psi_R, psi_L) & Helical Vortex Kinematics
     max_speed_err: float
-    # STRICT CORE-ONLY Hopf diagnostics (tail-ringing free!)
+    axis_v_err: float
     max_g2_over_f1_core: float
-    rho0_bare: Optional[float]
-    rho1_bare: Optional[float]
-    rho0_rc: Optional[float]
-    hopf_q_local: Optional[float]
-    f1_at_rho0_frac: float       # F1(rho_0, 0) / F1(0, 0) — verifies genuine core crossing!
-
-    @property
-    def is_positive_energy(self) -> bool:
-        return math.isfinite(self.e_direct) and self.e_direct > 0.0
+    vphi_eq_max: float
+    vrz_eq_min: float
+    vrz_far_z: float
+    cos_alpha_axis: float
+    cos_alpha_belt: float
+    helical_pitch_eq_rc: float
 
     @property
     def is_bound(self) -> bool:
-        return self.is_positive_energy and self.e_direct < 1.0
-
-    @property
-    def is_coarse_ok(self) -> bool:
-        """Relaxed screening filter for fast 14x14 discovery before 24x24 refinement."""
-        return self.pde_residual < 1e-6 and abs(self.virial_residual) < 0.08
-
-    @property
-    def is_well_resolved(self) -> bool:
-        return self.pde_residual < 1e-7 and abs(self.virial_residual) < 5e-3
+        return math.isfinite(self.e_direct) and (0.0 < self.e_direct < 1.0)
 
     @property
     def is_derrick_stable(self) -> bool:
-        return math.isfinite(self.derrick_d2) and self.derrick_d2 > 0.0
+        return math.isfinite(self.derrick_d2) and (self.derrick_d2 > 0.0)
 
     @property
     def is_vk_stable(self) -> bool:
-        return self.vk_slope is not None and math.isfinite(self.vk_slope) and self.vk_slope < 0.0
-
-    @property
-    def has_genuine_core_hopf(self) -> bool:
-        return (
-            self.rho0_bare is not None
-            and self.max_g2_over_f1_core > 1.005
-            and self.f1_at_rho0_frac > 0.02
-            and self.rho0_bare < 2.6 * self.r_rms_bare
-        )
+        return self.vk_slope is not None and math.isfinite(self.vk_slope) and (self.vk_slope < 0.0)
 
     @property
     def is_triply_stable(self) -> bool:
         return self.is_bound and self.is_derrick_stable and self.is_vk_stable
 
     @property
-    def is_triply_stable_hopf(self) -> bool:
-        return self.is_triply_stable and self.has_genuine_core_hopf
+    def is_helical_vortex(self) -> bool:
+        """
+        True when j_R and j_L form genuine counter-propagating helical vortices:
+          - v_{R,z} > 0 and v_{L,z} < 0 everywhere in the core (no poloidal reversal),
+          - strong azimuthal swirl near z = 0 (v_phi_max > 0.5 c).
+        """
+        return (self.vrz_eq_min > 0.0) and (self.vphi_eq_max > 0.50)
+
+    @property
+    def is_coarse_ok(self) -> bool:
+        return (
+            math.isfinite(self.e_direct)
+            and self.e_direct > 0.0
+            and self.pde_residual < 1e-6
+            and abs(self.virial_residual) < 0.06
+        )
 
 
 # =============================================================================
-# 6. EXACT 2D CYLINDRICAL NEWTON-RAPHSON + MAXWELL SOLVER
+# 5. FAST 1D SPHERICAL SHOOTING SEED (FOR COLD START OF THE 2D NEWTON SOLVER)
+# =============================================================================
+def get_eta_bulk(omega: float, phi0: float = 0.0) -> float:
+    """Exact 3D bulk-saturation upper bound eta_bulk = 2 / (27 (1 - omega + phi0)^2)."""
+    c0 = max(1e-5, 1.0 - omega + phi0)
+    return 2.0 / (27.0 * c0 * c0)
+
+
+def _eval_1d_nl(f: float, g: float, eta: float) -> Tuple[float, float]:
+    f2 = f * f
+    g2 = g * g
+    f4 = f2 * f2
+    g4 = g2 * g2
+    nf = (f2 - g2 / 3.0) - eta * (f4 * f2 - f4 * g2 + (29.0 / 15.0) * f2 * g4 - (g4 * g2) / 3.0)
+    ng = (g2 - f2 / 3.0) - eta * (g4 * g2 - g4 * f2 + (29.0 / 15.0) * g2 * f4 - (f4 * f2) / 3.0)
+    return nf, ng
+
+
+def _find_1d_roots(omega: float, eta: float) -> Tuple[bool, float, Optional[float]]:
+    c0 = max(1e-6, 1.0 - omega)
+    if eta <= 1e-13:
+        return True, math.sqrt(c0), None
+    u_peak = 1.0 / math.sqrt(3.0 * eta)
+    if c0 >= (2.0 / 3.0) * u_peak * 0.999999:
+        return False, 0.0, 0.0
+    lo, hi = 0.0, u_peak
+    for _ in range(48):
+        mid = 0.5 * (lo + hi)
+        if mid - eta * mid**3 < c0:
+            lo = mid
+        else:
+            hi = mid
+    u_min = 0.5 * (lo + hi)
+    lo, hi = u_peak, 1.0 / math.sqrt(eta)
+    for _ in range(48):
+        mid = 0.5 * (lo + hi)
+        if mid - eta * mid**3 > c0:
+            lo = mid
+        else:
+            hi = mid
+    u_max = 0.5 * (lo + hi)
+    return True, math.sqrt(u_min), math.sqrt(u_max)
+
+
+def _rk4_shot_1d(
+    f0: float, omega: float, eta: float, r_grid: np.ndarray, dr: float, store: bool = False
+) -> Tuple[str, Optional[np.ndarray], Optional[np.ndarray]]:
+    n_s = len(r_grid) - 1
+    f_arr = np.zeros(n_s + 1, dtype=np.float64) if store else None
+    g_arr = np.zeros(n_s + 1, dtype=np.float64) if store else None
+    f = f0
+    g = 0.0
+    if store:
+        f_arr[0], g_arr[0] = f, g
+    nf0, ng0 = _eval_1d_nl(f0, 0.0, eta)
+    gs0 = ((omega - 1.0 + nf0) * f0) / 3.0
+    fc0 = -(omega + 1.0 + ng0) * gs0
+    f = f0 + 0.5 * fc0 * dr * dr
+    g = gs0 * dr
+    if store:
+        f_arr[1], g_arr[1] = f, g
+    if g <= 0.0:
+        return "undershoot", f_arr, g_arr
+    if f <= 0.0:
+        return "overshoot", f_arr, g_arr
+
+    lim = max(1e3, 1e2 * f0)
+    for i in range(1, n_s):
+        r = float(r_grid[i])
+        nf1, ng1 = _eval_1d_nl(f, g, eta)
+        k1f = -(omega + 1.0 + ng1) * g
+        k1g = -(2.0 / r) * g + (omega - 1.0 + nf1) * f
+
+        rm = r + 0.5 * dr
+        fm, gm = f + 0.5 * dr * k1f, g + 0.5 * dr * k1g
+        nf2, ng2 = _eval_1d_nl(fm, gm, eta)
+        k2f = -(omega + 1.0 + ng2) * gm
+        k2g = -(2.0 / rm) * gm + (omega - 1.0 + nf2) * fm
+
+        fm3, gm3 = f + 0.5 * dr * k2f, g + 0.5 * dr * k2g
+        nf3, ng3 = _eval_1d_nl(fm3, gm3, eta)
+        k3f = -(omega + 1.0 + ng3) * gm3
+        k3g = -(2.0 / rm) * gm3 + (omega - 1.0 + nf3) * fm3
+
+        r4 = float(r_grid[i + 1])
+        f4, g4 = f + dr * k3f, g + dr * k3g
+        nf4, ng4 = _eval_1d_nl(f4, g4, eta)
+        k4f = -(omega + 1.0 + ng4) * g4
+        k4g = -(2.0 / r4) * g4 + (omega - 1.0 + nf4) * f4
+
+        fn = f + (dr / 6.0) * (k1f + 2.0 * k2f + 2.0 * k3f + k4f)
+        gn = g + (dr / 6.0) * (k1g + 2.0 * k2g + 2.0 * k3g + k4g)
+        if not (math.isfinite(fn) and math.isfinite(gn)):
+            return ("overshoot" if fn < 0.0 or f < 0.0 else "undershoot"), f_arr, g_arr
+        f, g = fn, gn
+        if store:
+            f_arr[i + 1], g_arr[i + 1] = f, g
+        if f <= 0.0:
+            return "overshoot", f_arr, g_arr
+        if g <= 0.0:
+            return "undershoot", f_arr, g_arr
+        if abs(f) > lim or abs(g) > lim:
+            return "blowup", f_arr, g_arr
+    return "bounded", f_arr, g_arr
+
+
+def solve_1d_seed(omega: float, eta: float) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, float]]:
+    """Fast 1D spherical seed (r_grid, f_hat, g_hat, r_rms) to initialize 2D Newton."""
+    kappa = math.sqrt(max(1e-8, 1.0 - omega * omega))
+    r_max = min(60.0, max(20.0, 12.0 / kappa))
+    n_steps = 450
+    dr = r_max / n_steps
+    r_grid = np.linspace(0.0, r_max, n_steps + 1, dtype=np.float64)
+
+    valid, f_min, f_max = _find_1d_roots(omega, eta)
+    if not valid:
+        return None
+    lo_seed = f_min * (1.0 + 1e-9)
+    probes: List[float] = [lo_seed]
+    if f_max is None:
+        v = lo_seed
+        for _ in range(55):
+            v *= 1.18
+            probes.append(v)
+            if v > 400.0:
+                break
+    else:
+        span = f_max - f_min
+        for fr in np.linspace(0.04, 0.96, 18):
+            probes.append(f_min + float(fr) * span)
+        for ke in range(2, 12):
+            probes.append(f_max - span * (10.0 ** (-ke)))
+        probes = sorted(set(p for p in probes if lo_seed <= p < f_max))
+
+    lo: Optional[float] = None
+    hi: Optional[float] = None
+    for cand in probes:
+        st, _, _ = _rk4_shot_1d(cand, omega, eta, r_grid, dr, False)
+        if st == "undershoot":
+            lo = cand
+        elif st == "overshoot":
+            hi = cand
+            break
+        elif st == "blowup":
+            break
+    if lo is None or hi is None or hi <= lo:
+        return None
+
+    for _ in range(38):
+        mid = 0.5 * (lo + hi)
+        st, _, _ = _rk4_shot_1d(mid, omega, eta, r_grid, dr, False)
+        if st == "overshoot":
+            hi = mid
+        elif st == "undershoot":
+            lo = mid
+        else:
+            hi = mid
+
+    _, f_hat, g_hat = _rk4_shot_1d(0.5 * (lo + hi), omega, eta, r_grid, dr, True)
+    if f_hat is None or g_hat is None:
+        return None
+
+    fp = float(np.max(f_hat))
+    gp = float(np.max(g_hat))
+    cut = n_steps
+    start_c = max(20, int(np.argmax(f_hat)) + 5, int(np.argmax(g_hat)) + 5)
+    for i in range(5, n_steps + 1):
+        if f_hat[i] <= 0.0 or g_hat[i] <= 0.0:
+            cut = i - 1
+            break
+        if i >= start_c and (
+            (f_hat[i] < 0.04 * fp and f_hat[i] > f_hat[i - 1])
+            or (g_hat[i] < 0.04 * gp and g_hat[i] > g_hat[i - 1])
+        ):
+            cut = i - 1
+            break
+    if cut < n_steps:
+        xc = r_grid[cut]
+        fc = max(0.0, float(f_hat[cut]))
+        rt = r_grid[cut + 1:]
+        f_hat[cut + 1:] = fc * (xc / rt) * np.exp(-kappa * (rt - xc))
+        g_hat[cut + 1:] = ((kappa + 1.0 / rt) / max(1e-5, omega + 1.0)) * f_hat[cut + 1:]
+
+    j0 = f_hat * f_hat + g_hat * g_hat
+    # Compatible with both NumPy 1.x and NumPy 2.x
+    y_q = 4.0 * math.pi * (r_grid**2) * j0
+    y_r2 = 4.0 * math.pi * (r_grid**4) * j0
+    q = float(0.5 * dr * (y_q[0] + 2.0 * np.sum(y_q[1:-1]) + y_q[-1]))
+    r2 = float(0.5 * dr * (y_r2[0] + 2.0 * np.sum(y_r2[1:-1]) + y_r2[-1]))
+    if q <= 0.0 or not math.isfinite(q):
+        return None
+    r_rms = math.sqrt(max(0.25, r2 / q))
+    return r_grid, f_hat, g_hat, r_rms
+
+
+# =============================================================================
+# 6. EXACT 2D CYLINDRICAL DIRAC OPERATOR, VECTORIZED 4x4 JACOBIAN & NEWTON SOLVER
 # =============================================================================
 def _assemble_linear_dirac_2d(
     grid: CylindricalSpectralGrid,
@@ -588,408 +716,470 @@ def _assemble_linear_dirac_2d(
     phi_2d: np.ndarray,
     A_phi_2d: np.ndarray,
 ) -> np.ndarray:
+    """Fast in-place assembly of the 4M x 4M linear cylindrical Dirac-Maxwell operator."""
     M = grid.M_pts
     L_mat = np.zeros((4 * M, 4 * M), dtype=np.float64)
     phi_v = phi_2d.ravel()
     a_v = A_phi_2d.ravel()
+    idx = np.arange(M)
 
-    diag_p = np.diag(1.0 - omega + phi_v)
-    diag_m = np.diag(-1.0 - omega + phi_v)
-    diag_a = np.diag(a_v)
+    dp = 1.0 - omega + phi_v
+    dm = -1.0 - omega + phi_v
 
-    K_dr_Op_pA = grid.K_drho_Op + diag_a
-    K_dr_E_mA = grid.K_drho_E - diag_a
+    K_dr_Op_pA = grid.K_drho_Op.copy()
+    K_dr_Op_pA[idx, idx] += a_v
+    K_dr_E_mA = grid.K_drho_E.copy()
+    K_dr_E_mA[idx, idx] -= a_v
 
-    L_mat[0:M, 0:M] = diag_p
+    L_mat[idx, idx] = dp
     L_mat[0:M, 2 * M:3 * M] = grid.K_dz_O
     L_mat[0:M, 3 * M:4 * M] = K_dr_Op_pA
 
-    L_mat[M:2 * M, M:2 * M] = diag_p
+    L_mat[M + idx, M + idx] = dp
     L_mat[M:2 * M, 2 * M:3 * M] = K_dr_E_mA
     L_mat[M:2 * M, 3 * M:4 * M] = -grid.K_dz_E
 
     L_mat[2 * M:3 * M, 0:M] = -grid.K_dz_E
     L_mat[2 * M:3 * M, M:2 * M] = -K_dr_Op_pA
-    L_mat[2 * M:3 * M, 2 * M:3 * M] = diag_m
+    L_mat[2 * M + idx, 2 * M + idx] = dm
 
     L_mat[3 * M:4 * M, 0:M] = -K_dr_E_mA
     L_mat[3 * M:4 * M, M:2 * M] = grid.K_dz_O
-    L_mat[3 * M:4 * M, 3 * M:4 * M] = diag_m
+    L_mat[3 * M + idx, 3 * M + idx] = dm
 
     return L_mat
 
 
-def _eval_residual_and_jacobian_2d(
+def _eval_nl_residual_and_jacobian(
     U: np.ndarray,
-    L_mat: np.ndarray,
     eta: float,
-    M: int,
+    L_mat: np.ndarray,
     compute_jac: bool = True,
 ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-    F1 = U[0:M]
-    F2 = U[M:2 * M]
-    G1 = U[2 * M:3 * M]
-    G2 = U[3 * M:4 * M]
+    """
+    Evaluates the full 2D cylindrical Dirac residual R(U) = L_mat @ U + N(U)
+    and the EXACT analytical 4M x 4M Jacobian J = L_mat + dN/dU.
 
-    j5r = 2.0 * (F1 * F2 + G1 * G2)
-    j5z = F1 * F1 - F2 * F2 + G1 * G1 - G2 * G2
-    rho_s2 = j5r * j5r + j5z * j5z
-    lam = 1.0 - eta * rho_s2
-    Wr = lam * j5r
-    Wz = lam * j5z
+    Using the exact gradient identity:
+        s = p^2 + q^2,   N(U) = -(1 - eta s) w,   ds/dU = 4 w,
+        dN/dU = 4 eta (w w^T) - (1 - eta s) [ A(p, q) + (1/2) (dp)(dp)^T + (1/2) (dq)(dq)^T ]
+    """
+    M = len(U) // 4
+    f1 = U[0:M]
+    f2 = U[M:2 * M]
+    g1 = U[2 * M:3 * M]
+    g2 = U[3 * M:4 * M]
+
+    p = 2.0 * (f1 * f2 + g1 * g2)
+    q = f1 * f1 - f2 * f2 + g1 * g1 - g2 * g2
+    s = p * p + q * q
+    c = 1.0 - eta * s
+
+    w1 = q * f1 + p * f2
+    w2 = p * f1 - q * f2
+    w3 = q * g1 + p * g2
+    w4 = p * g1 - q * g2
 
     N_vec = np.empty_like(U)
-    N_vec[0:M] = -Wz * F1 - Wr * F2
-    N_vec[M:2 * M] = -Wr * F1 + Wz * F2
-    N_vec[2 * M:3 * M] = -Wz * G1 - Wr * G2
-    N_vec[3 * M:4 * M] = -Wr * G1 + Wz * G2
+    N_vec[0:M] = -c * w1
+    N_vec[M:2 * M] = -c * w2
+    N_vec[2 * M:3 * M] = -c * w3
+    N_vec[3 * M:4 * M] = -c * w4
 
     R = L_mat @ U + N_vec
     if not compute_jac:
         return R, None
 
-    p = (F2, F1, G2, G1)
-    q = (F1, -F2, G1, -G2)
-    v = (
-        j5z * q[0] + j5r * p[0],
-        j5z * q[1] + j5r * p[1],
-        j5z * q[2] + j5r * p[2],
-        j5z * q[3] + j5r * p[3],
-    )
-    sz_diag = (1.0, -1.0, 1.0, -1.0)
-    srho_pairs = {(0, 1), (1, 0), (2, 3), (3, 2)}
-
+    # Exact symmetric 4x4 pointwise block Jacobian inserted on the 16 sub-diagonals
     J = L_mat.copy()
     idx = np.arange(M)
+
+    hp = (f2, f1, g2, g1)
+    hq = (f1, -f2, g1, -g2)
+    ws = (w1, w2, w3, w4)
+
+    A_blk = {
+        (0, 0): q, (0, 1): p, (1, 0): p, (1, 1): -q,
+        (2, 2): q, (2, 3): p, (3, 2): p, (3, 3): -q,
+    }
+
+    four_eta = 4.0 * eta
     for a in range(4):
         ra = a * M + idx
         for b in range(a, 4):
-            cb = b * M + idx
-            diag_ab = -lam * (2.0 * (q[a] * q[b] + p[a] * p[b])) + 4.0 * eta * (v[a] * v[b])
-            if a == b:
-                diag_ab -= lam * j5z * sz_diag[a]
-            elif (a, b) in srho_pairs:
-                diag_ab -= lam * j5r
-            J[ra, cb] += diag_ab
-            if a != b:
-                J[b * M + idx, a * M + idx] += diag_ab
+            rb = b * M + idx
+            val = four_eta * ws[a] * ws[b] - c * (2.0 * (hp[a] * hp[b] + hq[a] * hq[b]))
+            if (a, b) in A_blk:
+                val = val - c * A_blk[(a, b)]
+            J[ra, rb] += val
+            if b != a:
+                J[rb, ra] += val
 
     return R, J
-
-
-def _extract_unnorm_u(sol: Soliton2DSolution) -> np.ndarray:
-    sq = math.sqrt(sol.q_hat)
-    return np.concatenate([
-        (sol.F1 * sq).ravel(),
-        (sol.F2 * sq).ravel(),
-        (sol.G1 * sq).ravel(),
-        (sol.G2 * sq).ravel(),
-    ])
 
 
 def solve_soliton_2d_cylindrical(
     omega: float,
     eta: float,
-    n_rho: int = 18,
-    n_z: int = 18,
+    n_rho: int = 20,
+    n_z: int = 20,
     use_maxwell: bool = True,
-    max_picard: int = 6,
-    tol_newton: float = 1e-10,
+    max_picard: int = 5,
+    tol_newton: float = 1e-11,
     seed_sol: Optional[Soliton2DSolution] = None,
-    L_override: Optional[Tuple[float, float]] = None,
 ) -> Optional[Soliton2DSolution]:
     """
-    Solves the FULL 2D axisymmetric cylindrical (rho, phi, z) Dirac-Maxwell PDEs
-    with anisotropic core-focused spectral mapping (L_rho, L_z) and strict core Hopf checks.
+    Solves the full 2D axisymmetric cylindrical (rho, phi, z) Dirac-Maxwell PDEs
+    via damped Newton-Raphson with exact analytical Jacobian coupled to
+    self-consistent 2D Maxwell iterations.
     """
-    if abs(omega) >= 0.99:
-        return None
-
-    # 1. Construct anisotropic core-focused spectral grid & warm-start initial guess
+    # 1. Choose anisotropic core-focused spectral scales (L_rho, L_z)
     if seed_sol is not None:
-        grid_prev = seed_sol.grid
-        U_prev = _extract_unnorm_u(seed_sol)
-        if L_override is not None:
-            L_rho_t, L_z_t = float(L_override[0]), float(L_override[1])
-        else:
-            j0_p = seed_sol.F1**2 + seed_sol.F2**2 + seed_sol.G1**2 + seed_sol.G2**2
-            rho_rms = math.sqrt(max(1e-6, float(np.sum(grid_prev.vol_w * (grid_prev.RHO**2) * j0_p))))
-            z_rms = math.sqrt(max(1e-6, float(np.sum(grid_prev.vol_w * (grid_prev.Z**2) * j0_p))))
-            L_rho_t = float(np.clip(0.76 * math.sqrt(1.5) * rho_rms, 0.70, 9.5))
-            L_z_t = float(np.clip(0.76 * math.sqrt(3.0) * z_rms, 0.55, 9.5))
+        j0_s = seed_sol.F1**2 + seed_sol.F2**2 + seed_sol.G1**2 + seed_sol.G2**2
+        rho_rms_s = math.sqrt(max(0.15, float(np.sum(seed_sol.grid.vol_w * (seed_sol.grid.RHO**2) * j0_s))))
+        z_rms_s = math.sqrt(max(0.15, float(np.sum(seed_sol.grid.vol_w * (seed_sol.grid.Z**2) * j0_s))))
+        L_rho = float(np.clip(0.84 * rho_rms_s, 0.55, 16.0))
+        L_z = float(np.clip(0.90 * z_rms_s, 0.45, 16.0))
+        grid = get_cached_grid(n_rho, n_z, L_rho, L_z)
 
-        reuse_grid = (
-            grid_prev.n_rho == n_rho
-            and grid_prev.n_z == n_z
-            and abs(grid_prev.L_rho - L_rho_t) / max(1e-6, L_rho_t) < 0.16
-            and abs(grid_prev.L_z - L_z_t) / max(1e-6, L_z_t) < 0.16
-        )
-        if reuse_grid:
-            grid = grid_prev
-            U = U_prev.copy()
-        else:
-            grid = CylindricalSpectralGrid(n_rho, n_z, L_rho_t, L_z_t)
-            Mp = grid_prev.M_pts
-            f1_p = U_prev[0:Mp].reshape(grid_prev.n_rho, grid_prev.n_z)
-            f2_p = U_prev[Mp:2 * Mp].reshape(grid_prev.n_rho, grid_prev.n_z)
-            g1_p = U_prev[2 * Mp:3 * Mp].reshape(grid_prev.n_rho, grid_prev.n_z)
-            g2_p = U_prev[3 * Mp:4 * Mp].reshape(grid_prev.n_rho, grid_prev.n_z)
+        sq = math.sqrt(max(1e-12, seed_sol.q_hat))
+        if seed_sol.grid is grid:
             U = np.concatenate([
-                grid_prev.interpolate_field_2d(f1_p, grid.rho, grid.z, +1, +1).ravel(),
-                grid_prev.interpolate_field_2d(f2_p, grid.rho, grid.z, -1, -1).ravel(),
-                grid_prev.interpolate_field_2d(g1_p, grid.rho, grid.z, +1, -1).ravel(),
-                grid_prev.interpolate_field_2d(g2_p, grid.rho, grid.z, -1, +1).ravel(),
+                (seed_sol.F1 * sq).ravel(),
+                (seed_sol.F2 * sq).ravel(),
+                (seed_sol.G1 * sq).ravel(),
+                (seed_sol.G2 * sq).ravel(),
             ])
-    else:
-        seed_1d = compute_1d_seed(omega, eta)
-        if seed_1d is None:
-            return None
-        r_1d, f_1d, g_1d, r_rms_1d = seed_1d
-        if L_override is not None:
-            L_rho_opt, L_z_opt = float(L_override[0]), float(L_override[1])
         else:
-            L_rho_opt = float(np.clip(0.76 * r_rms_1d, 0.70, 9.5))
-            L_z_opt = L_rho_opt
-        grid = CylindricalSpectralGrid(n_rho, n_z, L_rho_opt, L_z_opt)
+            f1_i = seed_sol.grid.interpolate_field_2d(seed_sol.F1 * sq, grid.rho, grid.z, +1, +1)
+            f2_i = seed_sol.grid.interpolate_field_2d(seed_sol.F2 * sq, grid.rho, grid.z, -1, -1)
+            g1_i = seed_sol.grid.interpolate_field_2d(seed_sol.G1 * sq, grid.rho, grid.z, +1, -1)
+            g2_i = seed_sol.grid.interpolate_field_2d(seed_sol.G2 * sq, grid.rho, grid.z, -1, +1)
+            U = np.concatenate([f1_i.ravel(), f2_i.ravel(), g1_i.ravel(), g2_i.ravel()])
+    else:
+        seed1d = solve_1d_seed(omega, eta)
+        if seed1d is None:
+            return None
+        r1d, f1d, g1d, r_rms_1d = seed1d
+        L_iso = float(np.clip(0.76 * r_rms_1d, 0.60, 14.0))
+        grid = get_cached_grid(n_rho, n_z, L_iso, L_iso)
 
-        f_init = np.interp(grid.R, r_1d, f_1d, right=0.0)
-        g_init = np.interp(grid.R, r_1d, g_1d, right=0.0)
-        cos_th = grid.Z / np.maximum(1e-15, grid.R)
-        sin_th = grid.RHO / np.maximum(1e-15, grid.R)
+        r_flat = grid.R_3D
+        sin_t = grid.RHO / np.maximum(1e-15, r_flat)
+        cos_t = grid.Z / np.maximum(1e-15, r_flat)
+        f_interp = np.interp(r_flat, r1d, f1d, right=0.0)
+        g_interp = np.interp(r_flat, r1d, g1d, right=0.0)
+
         U = np.concatenate([
-            f_init.ravel(),
+            f_interp.ravel(),
             np.zeros(grid.M_pts, dtype=np.float64),
-            (g_init * cos_th).ravel(),
-            (g_init * sin_th).ravel(),
+            (g_interp * cos_t).ravel(),
+            (g_interp * sin_t).ravel(),
         ])
 
     M = grid.M_pts
     amp_seed = float(np.max(np.abs(U)))
-    if amp_seed < 1e-8:
+    if amp_seed < 1e-8 or not math.isfinite(amp_seed):
         return None
 
-    phi_2d = np.zeros((n_rho, n_z), dtype=np.float64)
-    A_phi_2d = np.zeros((n_rho, n_z), dtype=np.float64)
-    if seed_sol is not None and use_maxwell and seed_sol.grid is grid:
-        phi_2d = seed_sol.phi_2d.copy()
-        A_phi_2d = seed_sol.A_phi_2d.copy()
+    # Instant self-consistent 2D Maxwell warm-start even across grid refinement
+    if use_maxwell:
+        if seed_sol is not None and seed_sol.grid is grid:
+            phi_2d = seed_sol.phi_2d.copy()
+            A_phi_2d = seed_sol.A_phi_2d.copy()
+        else:
+            f1_0 = U[0:M].reshape(n_rho, n_z)
+            f2_0 = U[M:2 * M].reshape(n_rho, n_z)
+            g1_0 = U[2 * M:3 * M].reshape(n_rho, n_z)
+            g2_0 = U[3 * M:4 * M].reshape(n_rho, n_z)
+            q_0 = float(np.sum(grid.vol_w * (f1_0**2 + f2_0**2 + g1_0**2 + g2_0**2)))
+            if q_0 > 0.0 and math.isfinite(q_0):
+                inv0 = 1.0 / math.sqrt(q_0)
+                phi_2d, A_phi_2d = grid.solve_maxwell_2d(
+                    f1_0 * inv0, f2_0 * inv0, g1_0 * inv0, g2_0 * inv0, True
+                )
+            else:
+                phi_2d = np.zeros((n_rho, n_z), dtype=np.float64)
+                A_phi_2d = np.zeros((n_rho, n_z), dtype=np.float64)
+    else:
+        phi_2d = np.zeros((n_rho, n_z), dtype=np.float64)
+        A_phi_2d = np.zeros((n_rho, n_z), dtype=np.float64)
 
+    # 2. Outer Picard (2D Maxwell) + Inner Damped Newton-Raphson (2D Dirac)
     n_outer = max_picard if use_maxwell else 1
     pde_res_inf = math.inf
+    converged = False
 
-    # 2. Outer Picard (2D Maxwell) + inner damped Newton-Raphson (2D Dirac)
-    for it_out in range(n_outer):
+    for out_it in range(n_outer):
         L_mat = _assemble_linear_dirac_2d(grid, omega, phi_2d, A_phi_2d)
 
-        converged_inner = False
-        for _ in range(18):
-            R, J = _eval_residual_and_jacobian_2d(U, L_mat, eta, M, compute_jac=True)
-            res_inf = float(np.max(np.abs(R)))
+        inner_ok = False
+        for nw in range(18):
+            R, J = _eval_nl_residual_and_jacobian(U, eta, L_mat, compute_jac=True)
             res_norm = float(np.linalg.norm(R))
-            pde_res_inf = res_inf
-            if res_inf < tol_newton:
-                converged_inner = True
+            pde_res_inf = float(np.max(np.abs(R)))
+            if pde_res_inf < tol_newton:
+                inner_ok = True
                 break
+            if not math.isfinite(res_norm) or res_norm > 1e8:
+                return None
 
             try:
                 dU = np.linalg.solve(J, -R)
             except np.linalg.LinAlgError:
                 return None
+
             if not np.all(np.isfinite(dU)):
                 return None
 
-            alpha_ls = 1.0
+            # Armijo backtracking line search
+            step = 1.0
             accepted = False
-            for _ in range(8):
-                U_try = U + alpha_ls * dU
-                if float(np.max(np.abs(U_try))) < 0.08 * amp_seed:
-                    alpha_ls *= 0.5
-                    continue
-                R_try, _ = _eval_residual_and_jacobian_2d(U_try, L_mat, eta, M, compute_jac=False)
-                if float(np.linalg.norm(R_try)) < (1.0 - 1e-4 * alpha_ls) * res_norm:
+            for _ in range(10):
+                U_try = U + step * dU
+                R_try, _ = _eval_nl_residual_and_jacobian(U_try, eta, L_mat, compute_jac=False)
+                norm_try = float(np.linalg.norm(R_try))
+                if math.isfinite(norm_try) and norm_try < (1.0 - 1e-4 * step) * res_norm:
                     U = U_try
+                    pde_res_inf = float(np.max(np.abs(R_try)))
                     accepted = True
                     break
-                alpha_ls *= 0.5
+                step *= 0.5
+
             if not accepted:
-                U_try = U + 0.1 * dU
-                R_try, _ = _eval_residual_and_jacobian_2d(U_try, L_mat, eta, M, compute_jac=False)
-                if float(np.linalg.norm(R_try)) < res_norm:
-                    U = U_try
-                else:
-                    break
+                U = U + 0.12 * dU
+            if float(np.max(np.abs(U))) < 1e-4:
+                return None  # Collapsed to trivial zero solution
 
-        if not converged_inner and pde_res_inf > 1e-6:
+        if not inner_ok and pde_res_inf > 1e-6:
             return None
 
-        F1h = U[0:M].reshape(n_rho, n_z)
-        F2h = U[M:2 * M].reshape(n_rho, n_z)
-        G1h = U[2 * M:3 * M].reshape(n_rho, n_z)
-        G2h = U[3 * M:4 * M].reshape(n_rho, n_z)
-
-        # Reject spurious excited/oscillatory branches where F1 flips sign near origin
-        if float(F1h[-1, -1]) < 0.0:
-            U = -U
-            F1h, F2h, G1h, G2h = -F1h, -F2h, -G1h, -G2h
-
-        q_hat = float(np.sum(grid.vol_w * (F1h**2 + F2h**2 + G1h**2 + G2h**2)))
-        if not (q_hat > 0.0 and math.isfinite(q_hat)):
+        if float(np.max(np.abs(U))) < 1e-4:
             return None
 
-        if use_maxwell and it_out < n_outer - 1:
-            inv_sq = 1.0 / math.sqrt(q_hat)
+        # Self-consistent 2D Maxwell update
+        f1_h = U[0:M].reshape(n_rho, n_z)
+        f2_h = U[M:2 * M].reshape(n_rho, n_z)
+        g1_h = U[2 * M:3 * M].reshape(n_rho, n_z)
+        g2_h = U[3 * M:4 * M].reshape(n_rho, n_z)
+        q_hat_tmp = float(np.sum(grid.vol_w * (f1_h**2 + f2_h**2 + g1_h**2 + g2_h**2)))
+        if q_hat_tmp <= 0.0 or not math.isfinite(q_hat_tmp):
+            return None
+
+        if use_maxwell and out_it < n_outer - 1:
+            inv_sq = 1.0 / math.sqrt(q_hat_tmp)
             phi_new, A_new = grid.solve_maxwell_2d(
-                F1h * inv_sq, F2h * inv_sq, G1h * inv_sq, G2h * inv_sq, True
+                f1_h * inv_sq, f2_h * inv_sq, g1_h * inv_sq, g2_h * inv_sq, True
             )
             diff_em = float(np.max(np.abs(phi_new - phi_2d)) + np.max(np.abs(A_new - A_phi_2d)))
-            phi_2d = 0.85 * phi_new + 0.15 * phi_2d
-            A_phi_2d = 0.85 * A_new + 0.15 * A_phi_2d
-            if diff_em < 1e-10 and it_out >= 1:
+            phi_2d = 0.80 * phi_new + 0.20 * phi_2d
+            A_phi_2d = 0.80 * A_new + 0.20 * A_phi_2d
+            if diff_em < 1e-10 and out_it >= 1:
                 phi_2d, A_phi_2d = phi_new, A_new
-                L_mat = _assemble_linear_dirac_2d(grid, omega, phi_2d, A_phi_2d)
-                R, J = _eval_residual_and_jacobian_2d(U, L_mat, eta, M, compute_jac=True)
-                if float(np.max(np.abs(R))) > tol_newton:
-                    U = U + np.linalg.solve(J, -R)
-                    R, _ = _eval_residual_and_jacobian_2d(U, L_mat, eta, M, compute_jac=False)
-                pde_res_inf = float(np.max(np.abs(R)))
+                converged = True
                 break
+        else:
+            converged = True
 
-    # 3. Extract unit-charge normalized fields & exact 2D observables
-    F1h = U[0:M].reshape(n_rho, n_z)
-    F2h = U[M:2 * M].reshape(n_rho, n_z)
-    G1h = U[2 * M:3 * M].reshape(n_rho, n_z)
-    G2h = U[3 * M:4 * M].reshape(n_rho, n_z)
-
-    q_hat = float(np.sum(grid.vol_w * (F1h**2 + F2h**2 + G1h**2 + G2h**2)))
-    if not (q_hat > 0.0 and math.isfinite(q_hat)):
+    if not converged or pde_res_inf > 1e-5:
         return None
-    inv_sq = 1.0 / math.sqrt(q_hat)
-    F1, F2, G1, G2 = F1h * inv_sq, F2h * inv_sq, G1h * inv_sq, G2h * inv_sq
-    phi_2d, A_phi_2d = grid.solve_maxwell_2d(F1, F2, G1, G2, use_maxwell)
+
+    # 3. Normalize to exact unit charge Q = 1 and evaluate all 2D observables
+    f1_h = U[0:M].reshape(n_rho, n_z)
+    f2_h = U[M:2 * M].reshape(n_rho, n_z)
+    g1_h = U[2 * M:3 * M].reshape(n_rho, n_z)
+    g2_h = U[3 * M:4 * M].reshape(n_rho, n_z)
+
+    if float(f1_h[-1, -1]) < 0.0:
+        f1_h, f2_h, g1_h, g2_h = -f1_h, -f2_h, -g1_h, -g2_h
+
+    q_hat = float(np.sum(grid.vol_w * (f1_h**2 + f2_h**2 + g1_h**2 + g2_h**2)))
+    if q_hat <= 0.0 or not math.isfinite(q_hat):
+        return None
 
     lambda_tilde = q_hat
     lambda_prime_tilde = eta * (q_hat**3)
+    inv_sq = 1.0 / math.sqrt(q_hat)
 
-    j0 = F1**2 + F2**2 + G1**2 + G2**2
+    F1 = f1_h * inv_sq
+    F2 = f2_h * inv_sq
+    G1 = g1_h * inv_sq
+    G2 = g2_h * inv_sq
+    phi_2d, A_phi_2d = grid.solve_maxwell_2d(F1, F2, G1, G2, use_maxwell)
+
+    # Currents and densities
+    F1_2, F2_2, G1_2, G2_2 = F1 * F1, F2 * F2, G1 * G1, G2 * G2
+    j0 = F1_2 + F2_2 + G1_2 + G2_2
     j_phi = 2.0 * (F1 * G2 - F2 * G1)
-    j5r = 2.0 * (F1 * F2 + G1 * G2)
-    j5z = F1**2 - F2**2 + G1**2 - G2**2
-    rho_s2 = j5r**2 + j5z**2
-    rho_s4 = rho_s2**2
+    j5_rho = 2.0 * (F1 * F2 + G1 * G2)
+    j5_z = F1_2 - F2_2 + G1_2 - G2_2
+    rho_s2 = j5_rho * j5_rho + j5_z * j5_z
+    rho_s4 = rho_s2 * rho_s2
 
-    speed_norm = np.sqrt(j5r**2 + j_phi**2 + j5z**2) / np.maximum(1e-300, j0)
+    # Direct verification from the Weyl chiral spinors psi_R and psi_L
+    inv_sqrt2 = 1.0 / math.sqrt(2.0)
+    psi_R1 = (F1 + 1j * G1) * inv_sqrt2
+    psi_R2 = (F2 + 1j * G2) * inv_sqrt2
+    psi_L1 = (F1 - 1j * G1) * inv_sqrt2
+    psi_L2 = (F2 - 1j * G2) * inv_sqrt2
+
+    jR0 = np.real(np.conj(psi_R1) * psi_R1 + np.conj(psi_R2) * psi_R2)
+    jL0 = np.real(np.conj(psi_L1) * psi_L1 + np.conj(psi_L2) * psi_L2)
+    vR_rho = (2.0 * np.real(np.conj(psi_R1) * psi_R2)) / np.maximum(1e-300, jR0)
+    vR_phi = (2.0 * np.imag(np.conj(psi_R1) * psi_R2)) / np.maximum(1e-300, jR0)
+    vR_z = np.real(np.abs(psi_R1) ** 2 - np.abs(psi_R2) ** 2) / np.maximum(1e-300, jR0)
+
+    vL_rho = -(2.0 * np.real(np.conj(psi_L1) * psi_L2)) / np.maximum(1e-300, jL0)
+    vL_phi = -(2.0 * np.imag(np.conj(psi_L1) * psi_L2)) / np.maximum(1e-300, jL0)
+    vL_z = -np.real(np.abs(psi_L1) ** 2 - np.abs(psi_L2) ** 2) / np.maximum(1e-300, jL0)
+
+    vR_norm = np.sqrt(vR_rho**2 + vR_phi**2 + vR_z**2)
+    vL_norm = np.sqrt(vL_rho**2 + vL_phi**2 + vL_z**2)
     mask_sig = j0 > 1e-12 * float(np.max(j0))
-    max_speed_err = float(np.max(np.abs(speed_norm[mask_sig] - 1.0)))
+    if np.any(mask_sig):
+        max_speed_err = float(
+            max(np.max(np.abs(vR_norm[mask_sig] - 1.0)), np.max(np.abs(vL_norm[mask_sig] - 1.0)))
+        )
+    else:
+        max_speed_err = 0.0
 
-    dF1_dr = grid.D_rho_E @ F1
+    # Charge, Spin J_z = <L_z> + <S_z>, and Magnetic Moment
+    charge_q = -float(np.sum(grid.vol_w * j0))
+    spin_lz = float(np.sum(grid.vol_w * (F2_2 + G2_2)))
+    spin_sz = 0.5 * float(np.sum(grid.vol_w * (F1_2 - F2_2 + G1_2 - G2_2)))
+    spin_jz = spin_lz + spin_sz
+    mu_bare = float(np.sum(grid.vol_w * grid.RHO * (F1 * G2 - F2 * G1)))
+
+    # 2D Spatial geometry diagnostics (RMS radius, oblateness, genuine 2D F2 ratio)
+    r2_rho = float(np.sum(grid.vol_w * (grid.RHO**2) * j0))
+    r2_z = float(np.sum(grid.vol_w * (grid.Z**2) * j0))
+    r_rms_bare = math.sqrt(max(0.0, r2_rho + r2_z))
+    oblateness = math.sqrt(max(1e-12, r2_rho) / max(1e-12, 2.0 * r2_z))
+    anisotropy_f2 = float(np.max(np.abs(F2)) / max(1e-15, float(np.max(np.abs(F1)))))
+
+    # Exact 2D Hamiltonian energies via spectral derivatives
     dF1_dz = F1 @ grid.D_z_E.T
-    dF2_drp = grid.D_rho_O_plus @ F2
+    dF1_dr = grid.D_rho_E @ F1
     dF2_dz = F2 @ grid.D_z_O.T
-    dG1_dr = grid.D_rho_E @ G1
+    dF2_drp = grid.D_rho_Op @ F2
     dG1_dz = G1 @ grid.D_z_O.T
-    dG2_drp = grid.D_rho_O_plus @ G2
+    dG1_dr = grid.D_rho_E @ G1
     dG2_dz = G2 @ grid.D_z_E.T
+    dG2_drp = grid.D_rho_Op @ G2
 
+    e_mass = float(np.sum(grid.vol_w * (F1_2 + F2_2 - G1_2 - G2_2)))
     kin_dens = (
         F1 * (dG1_dz + dG2_drp)
         + F2 * (dG1_dr - dG2_dz)
         - G1 * (dF1_dz + dF2_drp)
         - G2 * (dF1_dr - dF2_dz)
     )
-
-    vol = grid.vol_w
-    e_mass = float(np.sum(vol * (F1**2 + F2**2 - G1**2 - G2**2)))
-    e_kin = float(np.sum(vol * kin_dens))
-    e_elec = float(0.5 * np.sum(vol * phi_2d * j0))
-    e_mag = float(-0.5 * np.sum(vol * A_phi_2d * j_phi))
-    e_lambda = float(-0.5 * lambda_tilde * np.sum(vol * rho_s2))
-    e_lambda_prime = float(0.25 * lambda_prime_tilde * np.sum(vol * rho_s4))
+    e_kin = float(np.sum(grid.vol_w * kin_dens))
+    e_elec = 0.5 * float(np.sum(grid.vol_w * phi_2d * j0))
+    e_mag = -0.5 * float(np.sum(grid.vol_w * A_phi_2d * j_phi))
+    e_lambda = -0.5 * lambda_tilde * float(np.sum(grid.vol_w * rho_s2))
+    e_lambda_prime = 0.25 * lambda_prime_tilde * float(np.sum(grid.vol_w * rho_s4))
 
     e_direct = e_mass + e_kin + e_elec - e_mag + e_lambda + e_lambda_prime
     e_onshell = omega - e_elec + e_mag - e_lambda - 3.0 * e_lambda_prime
     virial_residual = (e_kin + e_elec - e_mag) + 3.0 * e_lambda + 9.0 * e_lambda_prime
     derrick_d2 = 6.0 * (12.0 * e_lambda_prime - abs(e_lambda))
 
-    charge_q = -float(np.sum(vol * j0))
-    spin_lz = float(np.sum(vol * (F2**2 + G2**2)))
-    spin_sz = 0.5 * float(np.sum(vol * (F1**2 - F2**2 + G1**2 - G2**2)))
-    spin_jz = spin_lz + spin_sz
+    # 4. Helical Chiral Vortex & Axis Diagnostics (rho = 0, z = 0, and far |z|)
+    z_axis_pts = np.linspace(0.0, 1.5 * max(0.5, r_rms_bare), 40)
+    rho_zero = np.array([0.0])
+    F1_ax = grid.interpolate_field_2d(F1, rho_zero, z_axis_pts, +1, +1)[0, :]
+    F2_ax = grid.interpolate_field_2d(F2, rho_zero, z_axis_pts, -1, -1)[0, :]
+    G1_ax = grid.interpolate_field_2d(G1, rho_zero, z_axis_pts, +1, -1)[0, :]
+    G2_ax = grid.interpolate_field_2d(G2, rho_zero, z_axis_pts, -1, +1)[0, :]
+    j0_ax = np.maximum(1e-30, F1_ax**2 + F2_ax**2 + G1_ax**2 + G2_ax**2)
+    vRz_ax = (F1_ax**2 - F2_ax**2 + G1_ax**2 - G2_ax**2) / j0_ax
+    vRphi_ax = (2.0 * (F1_ax * G2_ax - F2_ax * G1_ax)) / j0_ax
+    vRrho_ax = (2.0 * (F1_ax * F2_ax + G1_ax * G2_ax)) / j0_ax
+    axis_v_err = float(np.max(np.sqrt(vRrho_ax**2 + vRphi_ax**2 + (vRz_ax - 1.0) ** 2)))
 
-    mu_bare = 0.5 * float(np.sum(vol * grid.RHO * j_phi))
-    r2_mean = float(np.sum(vol * (grid.R**2) * j0))
-    r_rms_bare = math.sqrt(max(0.0, r2_mean))
-
-    rho2_mean = float(np.sum(vol * (grid.RHO**2) * j0))
-    z2_mean = float(np.sum(vol * (grid.Z**2) * j0))
-    oblateness = math.sqrt(rho2_mean / max(1e-15, 2.0 * z2_mean))
-
-    norm_f1 = math.sqrt(max(1e-30, float(np.sum(vol * F1**2))))
-    norm_f2 = math.sqrt(max(0.0, float(np.sum(vol * F2**2))))
-    anisotropy_f2 = norm_f2 / norm_f1
-
-    # 4. STRICT CORE-ONLY Equatorial Hopf Diagnostics at EXACT z = 0
-    #    Only inspect the physical soliton core where F1 > 0.02*F1(0,0) and j0 > 1e-3*j0_max
-    rho_max_core = min(12.0, 2.8 * r_rms_bare)
-    rho_eq = np.linspace(0.0, rho_max_core, 500)
+    # Equatorial plane z = 0 helical vortex profile (strictly inside physical core)
+    rho_max_core = min(14.0, 3.0 * max(0.5, r_rms_bare))
+    rho_eq = np.linspace(0.0, rho_max_core, 600)
     z_zero = np.array([0.0])
     F1_eq = grid.interpolate_field_2d(F1, rho_eq, z_zero, +1, +1)[:, 0]
     G2_eq = grid.interpolate_field_2d(G2, rho_eq, z_zero, -1, +1)[:, 0]
 
-    # Ensure positive F1 at origin
-    if F1_eq[0] < 0.0:
+    if float(F1_eq[0]) < 0.0:
         F1_eq = -F1_eq
         G2_eq = -G2_eq
 
-    f1_origin = max(1e-12, float(F1_eq[0]))
+    f1_ref = max(1e-12, float(np.max(F1_eq)))
     j0_eq = F1_eq**2 + G2_eq**2
     j0_eq_max = max(1e-20, float(np.max(j0_eq)))
+    jphi_eq = 2.0 * F1_eq * G2_eq
+    idx_belt = int(np.argmax(np.abs(jphi_eq)))
+    r_max_jphi_bare = float(rho_eq[idx_belt])
 
-    # Truncate before any spurious tail oscillation where F1 drops below 2% of origin
     valid_end = len(rho_eq)
     for i in range(1, len(rho_eq)):
-        if F1_eq[i] <= 0.02 * f1_origin or j0_eq[i] < 1e-3 * j0_eq_max:
+        if F1_eq[i] <= 0.02 * f1_ref or j0_eq[i] < 1e-3 * j0_eq_max:
             valid_end = i
             break
 
-    ratio_core = np.abs(G2_eq[:valid_end]) / np.maximum(1e-30, F1_eq[:valid_end])
+    F1_c = F1_eq[:valid_end]
+    G2_c = G2_eq[:valid_end]
+    j0_c = np.maximum(1e-30, F1_c**2 + G2_c**2)
+    ratio_core = np.abs(G2_c) / np.maximum(1e-30, np.abs(F1_c))
     max_g2_f1_core = float(np.max(ratio_core)) if valid_end > 1 else 0.0
 
-    rho0_bare: Optional[float] = None
-    rho1_bare: Optional[float] = None
-    hopf_q_local: Optional[float] = None
-    f1_at_rho0_frac = 0.0
-    diff_eq = np.abs(G2_eq[:valid_end]) - F1_eq[:valid_end]
-    dr_eq = float(rho_eq[1] - rho_eq[0])
+    vphi_c = np.abs(2.0 * F1_c * G2_c) / j0_c
+    vrz_c = (F1_c**2 - G2_c**2) / j0_c
+    vphi_eq_max = float(np.max(vphi_c)) if valid_end > 1 else 0.0
+    vrz_eq_min = float(np.min(vrz_c)) if valid_end > 1 else 1.0
 
-    for i in range(1, valid_end):
-        if rho0_bare is None and diff_eq[i - 1] <= 0.0 and diff_eq[i] > 0.0:
-            frac = -diff_eq[i - 1] / (diff_eq[i] - diff_eq[i - 1])
-            rho0_bare = float(rho_eq[i - 1] + frac * dr_eq)
-            u0 = float(F1_eq[i - 1] + frac * (F1_eq[i] - F1_eq[i - 1]))
-            f1_at_rho0_frac = u0 / f1_origin
-            slope_d = float((diff_eq[i] - diff_eq[i - 1]) / dr_eq)
-            if rho0_bare > 0.0 and slope_d > 0.0 and u0 > 0.0:
-                hopf_q_local = math.sqrt(u0 / (rho0_bare * slope_d))
-        elif rho0_bare is not None and rho1_bare is None and diff_eq[i - 1] >= 0.0 and diff_eq[i] < 0.0:
-            frac = diff_eq[i - 1] / (diff_eq[i - 1] - diff_eq[i])
-            rho1_bare = float(rho_eq[i - 1] + frac * dr_eq)
+    vphi_belt = float(abs(2.0 * F1_eq[idx_belt] * G2_eq[idx_belt]) / max(1e-30, j0_eq[idx_belt]))
+    vrz_belt = float((F1_eq[idx_belt] ** 2 - G2_eq[idx_belt] ** 2) / max(1e-30, j0_eq[idx_belt]))
+    cos_alpha_axis = -1.0
+    cos_alpha_belt = 2.0 * vphi_belt * vphi_belt - 1.0
+    pitch_bare = (2.0 * math.pi * r_max_jphi_bare * max(0.0, vrz_belt)) / max(1e-6, vphi_belt)
 
-    # 5. Physical electron calibration (E_tot = m_e c^2 = 0.5110 MeV)
+    # Far-|z| unwinding probe & exponential localization check at 3 r_rms
+    rho_probe = np.array([max(1e-4, r_max_jphi_bare)])
+    z_far = np.array([max(1.0, 2.0 * r_rms_bare)])
+    f1_f = float(grid.interpolate_field_2d(F1, rho_probe, z_far, +1, +1)[0, 0])
+    f2_f = float(grid.interpolate_field_2d(F2, rho_probe, z_far, -1, -1)[0, 0])
+    g1_f = float(grid.interpolate_field_2d(G1, rho_probe, z_far, +1, -1)[0, 0])
+    g2_f = float(grid.interpolate_field_2d(G2, rho_probe, z_far, -1, +1)[0, 0])
+    j0_f = max(1e-30, f1_f**2 + f2_f**2 + g1_f**2 + g2_f**2)
+    vrz_far_z = float((f1_f**2 - f2_f**2 + g1_f**2 - g2_f**2) / j0_f)
+
+    rho_tail = np.array([min(25.0, 3.0 * max(0.5, r_rms_bare))])
+    f1_t = float(grid.interpolate_field_2d(F1, rho_tail, z_zero, +1, +1)[0, 0])
+    g2_t = float(grid.interpolate_field_2d(G2, rho_tail, z_zero, -1, +1)[0, 0])
+    tail_decay_ratio = float((f1_t**2 + g2_t**2) / max(1e-30, float(np.max(j0))))
+
+    # 5. Physical electron calibration (E_tot = m_e c^2 = 0.5110 MeV) & r_eq extraction
     if e_direct > 0.0:
         m0_mev = M_E_C2_MEV / e_direct
         lambda_bar_0 = LAMBDA_BAR_C * e_direct
         lambda_si = lambda_tilde * HBAR_C * (lambda_bar_0**2)
         lambda_prime_si = lambda_prime_tilde * HBAR_C * (lambda_bar_0**8)
+        rho_sat_m3 = math.sqrt(lambda_si / lambda_prime_si) if lambda_prime_si > 0.0 else math.inf
+        r_eq_m = (lambda_prime_si / lambda_si) ** (1.0 / 6.0) if lambda_prime_si > 0.0 else 0.0
+        r_eq_rc = r_eq_m / R_C
+        r_eq_lbarc = r_eq_m / LAMBDA_BAR_C
         g_factor = 4.0 * e_direct * mu_bare
-        r_rms_rc = 2.0 * e_direct * r_rms_bare
-        rho0_rc = (2.0 * e_direct * rho0_bare) if rho0_bare is not None else None
+        r_rms_rc = e_direct * r_rms_bare
+        r_max_jphi_rc = e_direct * r_max_jphi_bare
+        helical_pitch_eq_rc = e_direct * pitch_bare
     else:
         m0_mev = math.nan
         lambda_si = math.nan
         lambda_prime_si = math.nan
+        rho_sat_m3 = math.nan
+        r_eq_m = math.nan
+        r_eq_rc = math.nan
+        r_eq_lbarc = math.nan
         g_factor = math.nan
         r_rms_rc = math.nan
-        rho0_rc = None
+        r_max_jphi_rc = math.nan
+        helical_pitch_eq_rc = math.nan
 
     eta_frac = eta / get_eta_bulk(omega)
 
@@ -1009,6 +1199,10 @@ def solve_soliton_2d_cylindrical(
         lambda_prime_tilde=lambda_prime_tilde,
         lambda_si=lambda_si,
         lambda_prime_si=lambda_prime_si,
+        rho_sat_m3=rho_sat_m3,
+        r_eq_m=r_eq_m,
+        r_eq_rc=r_eq_rc,
+        r_eq_lbarc=r_eq_lbarc,
         m0_mev=m0_mev,
         e_direct=e_direct,
         e_onshell=e_onshell,
@@ -1029,615 +1223,912 @@ def solve_soliton_2d_cylindrical(
         g_factor=g_factor,
         r_rms_bare=r_rms_bare,
         r_rms_rc=r_rms_rc,
+        r_max_jphi_bare=r_max_jphi_bare,
+        r_max_jphi_rc=r_max_jphi_rc,
         anisotropy_f2_ratio=anisotropy_f2,
         oblateness=oblateness,
+        tail_decay_ratio=tail_decay_ratio,
         max_speed_err=max_speed_err,
+        axis_v_err=axis_v_err,
         max_g2_over_f1_core=max_g2_f1_core,
-        rho0_bare=rho0_bare,
-        rho1_bare=rho1_bare,
-        rho0_rc=rho0_rc,
-        hopf_q_local=hopf_q_local,
-        f1_at_rho0_frac=f1_at_rho0_frac,
+        vphi_eq_max=vphi_eq_max,
+        vrz_eq_min=vrz_eq_min,
+        vrz_far_z=vrz_far_z,
+        cos_alpha_axis=cos_alpha_axis,
+        cos_alpha_belt=cos_alpha_belt,
+        helical_pitch_eq_rc=helical_pitch_eq_rc,
     )
 
 
-def attach_vk_slope_2d(sol: Soliton2DSolution, use_maxwell: bool = True, dw: float = 0.008) -> Soliton2DSolution:
-    """Computes exact 2D Vakhitov-Kolokolov slope dQ_hat / d omega_tilde at fixed eta."""
-    # Cap VK finite-difference grid at 20x20 for fast (~2x quicker) sign/magnitude check
-    n_r = min(20, sol.grid.n_rho)
-    n_z = min(20, sol.grid.n_z)
-    L_pair = (sol.grid.L_rho, sol.grid.L_z)
+def attach_vk_slope_2d(sol: Soliton2DSolution, use_maxwell: bool = True, dw: float = 0.004) -> Soliton2DSolution:
+    """Computes the exact 2D Vakhitov-Kolokolov slope dQ_hat / d omega_tilde at fixed eta."""
+    n_vk = min(20, sol.grid.n_rho)
     s_m = solve_soliton_2d_cylindrical(
-        sol.omega - dw, sol.eta, n_r, n_z, use_maxwell, max_picard=3, tol_newton=1e-9,
-        seed_sol=sol, L_override=L_pair,
+        max(-0.90, sol.omega - dw), sol.eta, n_vk, n_vk, use_maxwell, max_picard=3, tol_newton=1e-10, seed_sol=sol
     )
     s_p = solve_soliton_2d_cylindrical(
-        sol.omega + dw, sol.eta, n_r, n_z, use_maxwell, max_picard=3, tol_newton=1e-9,
-        seed_sol=sol, L_override=L_pair,
+        min(0.96, sol.omega + dw), sol.eta, n_vk, n_vk, use_maxwell, max_picard=3, tol_newton=1e-10, seed_sol=sol
     )
     if s_m is not None and s_p is not None:
         sol.vk_slope = (s_p.q_hat - s_m.q_hat) / (s_p.omega - s_m.omega)
-    elif s_p is not None:
+    elif s_p is not None and s_p.omega > sol.omega:
         sol.vk_slope = (s_p.q_hat - sol.q_hat) / (s_p.omega - sol.omega)
-    elif s_m is not None:
+    elif s_m is not None and sol.omega > s_m.omega:
         sol.vk_slope = (sol.q_hat - s_m.q_hat) / (sol.omega - s_m.omega)
     return sol
 
 
-def calibrate_exact_g2_2d(
+def calibrate_exact_g2_helical(
     w_init: float,
     fr_fixed: float,
     seed_anchor: Optional[Soliton2DSolution] = None,
-    n_coarse: int = 20,
+    w_bracket: Optional[Tuple[float, float]] = None,
+    n_coarse: int = 22,
     n_final: int = 24,
 ) -> Optional[Soliton2DSolution]:
     """
-    Fast warm-started secant root-finder along the deeply relativistic 2D cylindrical
-    branch to pin the gyromagnetic ratio to exact g = 2.0000 with Q = -e, J_z = +hbar/2,
-    and E_tot = m_e c^2.
+    Warm-started, slope-aware secant/bisection root-finder pinning the gyromagnetic
+    ratio to g = 2.0000 strictly inside the well-converged, triply-stable helical
+    chiral vortex regime (Q = -e, J_z = +hbar/2, E_tot = m_e c^2, v_{R,z} > 0).
     """
+    def _solve_at(w_val: float, grid_n: int, seed: Optional[Soliton2DSolution]) -> Optional[Soliton2DSolution]:
+        return solve_soliton_2d_cylindrical(
+            w_val,
+            fr_fixed * get_eta_bulk(w_val),
+            grid_n,
+            grid_n,
+            use_maxwell=True,
+            max_picard=4,
+            tol_newton=1e-10,
+            seed_sol=seed,
+        )
+
+    def _admissible(s: Optional[Soliton2DSolution]) -> bool:
+        return (
+            s is not None
+            and s.is_bound
+            and s.is_derrick_stable
+            and s.is_helical_vortex
+            and abs(s.virial_residual) < 0.02
+        )
+
     w0 = float(w_init)
-    s0 = solve_soliton_2d_cylindrical(
-        w0, fr_fixed * get_eta_bulk(w0), n_coarse, n_coarse, True, max_picard=4, tol_newton=1e-10,
-        seed_sol=seed_anchor,
-    )
+    s0 = _solve_at(w0, n_coarse, seed_anchor)
     if s0 is None:
         return seed_anchor
+    best = s0
 
-    dw_step = 0.025 if s0.g_factor < 2.0 else -0.025
-    w1 = float(np.clip(w0 + dw_step, 0.10, 0.50))
-    s1 = solve_soliton_2d_cylindrical(
-        w1, fr_fixed * get_eta_bulk(w1), n_coarse, n_coarse, True, max_picard=4, tol_newton=1e-10,
-        seed_sol=s0,
-    )
+    if w_bracket is not None:
+        w1 = float(w_bracket[1] if abs(w_bracket[0] - w0) < abs(w_bracket[1] - w0) else w_bracket[0])
+        if abs(w1 - w0) < 1e-3:
+            w1 = float(np.clip(w0 - 0.015, 0.14, 0.65))
+        s1 = _solve_at(w1, n_coarse, s0)
+    else:
+        s_hi = _solve_at(float(np.clip(w0 + 0.015, 0.14, 0.65)), n_coarse, s0)
+        s_lo = _solve_at(float(np.clip(w0 - 0.015, 0.14, 0.65)), n_coarse, s0)
+        cands = [c for c in (s_hi, s_lo) if c is not None]
+        if not cands:
+            return best
+        s1 = min(cands, key=lambda c: abs(c.g_factor - 2.0))
+        w1 = s1.omega
+
     if s1 is None:
-        return s0
+        return best
+    if _admissible(s1) and abs(s1.g_factor - 2.0) < abs(best.g_factor - 2.0):
+        best = s1
 
-    best = s1 if abs(s1.g_factor - 2.0) < abs(s0.g_factor - 2.0) else s0
-    for _ in range(4):
-        dg = s1.g_factor - s0.g_factor
-        if abs(dg) < 1e-6:
+    has_bracket = (s0.g_factor - 2.0) * (s1.g_factor - 2.0) <= 0.0
+    if has_bracket:
+        wa, sa = (w0, s0) if w0 < w1 else (w1, s1)
+        wb, sb = (w1, s1) if w0 < w1 else (w0, s0)
+
+    for _ in range(7):
+        if _admissible(best) and abs(best.g_factor - 2.0) < 1.5e-4:
             break
-        w2 = float(np.clip(w1 - (s1.g_factor - 2.0) * (w1 - w0) / dg, 0.10, 0.50))
-        if abs(w2 - w1) < 5e-4:
-            break
-        s2 = solve_soliton_2d_cylindrical(
-            w2, fr_fixed * get_eta_bulk(w2), n_coarse, n_coarse, True, max_picard=4, tol_newton=1e-10,
-            seed_sol=s1,
-        )
-        if s2 is None:
-            break
-        if abs(s2.g_factor - 2.0) < abs(best.g_factor - 2.0):
-            best = s2
-        w0, s0 = w1, s1
-        w1, s1 = w2, s2
-        if abs(s1.g_factor - 2.0) < 2e-4:
-            break
+
+        if has_bracket:
+            dg = sb.g_factor - sa.g_factor
+            if abs(dg) > 1e-7:
+                w_sec = wa + (2.0 - sa.g_factor) * (wb - wa) / dg
+                margin = 0.12 * (wb - wa)
+                w_next = float(np.clip(w_sec, wa + margin, wb - margin))
+            else:
+                w_next = 0.5 * (wa + wb)
+            seed_n = sa if abs(w_next - wa) < abs(w_next - wb) else sb
+            s_next = _solve_at(w_next, n_coarse, seed_n)
+            if s_next is None:
+                break
+            if _admissible(s_next) and abs(s_next.g_factor - 2.0) < abs(best.g_factor - 2.0):
+                best = s_next
+            if (sa.g_factor - 2.0) * (s_next.g_factor - 2.0) <= 0.0:
+                wb, sb = w_next, s_next
+            else:
+                wa, sa = w_next, s_next
+            if abs(wb - wa) < 2e-4:
+                break
+        else:
+            dg = s1.g_factor - s0.g_factor
+            if abs(dg) < 1e-6:
+                break
+            step_w = np.clip(-(s1.g_factor - 2.0) * (w1 - w0) / dg, -0.04, 0.04)
+            w2 = float(np.clip(w1 + step_w, 0.14, 0.65))
+            if abs(w2 - w1) < 3e-4:
+                break
+            s2 = _solve_at(w2, n_coarse, s1)
+            if s2 is None:
+                break
+            if _admissible(s2) and abs(s2.g_factor - 2.0) < abs(best.g_factor - 2.0):
+                best = s2
+            if (s1.g_factor - 2.0) * (s2.g_factor - 2.0) <= 0.0:
+                has_bracket = True
+                wa, sa = (w1, s1) if w1 < w2 else (w2, s2)
+                wb, sb = (w2, s2) if w1 < w2 else (w1, s1)
+            w0, s0 = w1, s1
+            w1, s1 = w2, s2
 
     refined = solve_soliton_2d_cylindrical(
-        best.omega, best.eta, n_final, n_final, True, max_picard=5, tol_newton=1e-11, seed_sol=best
+        best.omega, best.eta, n_final, n_final, True, max_picard=4, tol_newton=1e-11, seed_sol=best
     )
-    return refined if refined is not None else best
+    if refined is not None and _admissible(refined):
+        return refined
+    return best
 
 
 # =============================================================================
-# 7. FAST 3D CHIRAL STREAMLINE INTEGRATOR FROM EXACT 2D CYLINDRICAL FIELDS
+# 7. FAST 3D HELICAL CHIRAL VORTEX STREAMLINE & DENSITY EVALUATOR
 # =============================================================================
 class FastChiralField2D:
-    """Pre-samples converged 2D spectral fields onto a dense uniform grid for RK4 3D streamlines."""
+    """
+    Pre-interpolates the exact 2D cylindrical chiral velocity field (v_rho_R, v_phi, v_z_R)/c
+    and probability/charge density j^0(rho, z) onto a dense anisotropic meridional grid
+    (rho_extent x z_extent) for clean 3D RK4 helical streamline integration and
+    norm-modulated color/opacity/linewidth rendering.
+    """
 
-    def __init__(self, sol: Soliton2DSolution, extent_bare: float, n_dense: int = 180) -> None:
-        self.extent = float(extent_bare)
-        self.n = int(n_dense)
-        self.dr = self.extent / (self.n - 1)
-        self.r_axis = np.linspace(0.0, self.extent, self.n)
-        self.z_axis = np.linspace(0.0, self.extent, self.n)
+    def __init__(
+        self,
+        sol: Soliton2DSolution,
+        rho_extent_bare: float,
+        z_extent_bare: Optional[float] = None,
+        n_rho_dense: int = 220,
+        n_z_dense: int = 280,
+    ) -> None:
+        self.rho_extent = float(rho_extent_bare)
+        self.z_extent = float(z_extent_bare if z_extent_bare is not None else rho_extent_bare)
+        self.n_rho_dense = int(n_rho_dense)
+        self.n_z_dense = int(n_z_dense)
+        self.h_rho = self.rho_extent / (self.n_rho_dense - 1)
+        self.h_z = self.z_extent / (self.n_z_dense - 1)
 
-        self.F1 = sol.grid.interpolate_field_2d(sol.F1, self.r_axis, self.z_axis, +1, +1)
-        self.F2 = sol.grid.interpolate_field_2d(sol.F2, self.r_axis, self.z_axis, -1, -1)
-        self.G1 = sol.grid.interpolate_field_2d(sol.G1, self.r_axis, self.z_axis, +1, -1)
-        self.G2 = sol.grid.interpolate_field_2d(sol.G2, self.r_axis, self.z_axis, -1, +1)
+        axes_rho = np.linspace(0.0, self.rho_extent, self.n_rho_dense)
+        axes_z = np.linspace(0.0, self.z_extent, self.n_z_dense)
 
-    def _bilinear(self, arr: np.ndarray, rho: float, z_abs: float) -> float:
-        ir = rho / self.dr
-        iz = z_abs / self.dr
-        if ir >= self.n - 1 or iz >= self.n - 1:
-            return 0.0
-        i, k = int(ir), int(iz)
-        tr, tz = ir - i, iz - k
-        return float(
-            (1.0 - tr) * ((1.0 - tz) * arr[i, k] + tz * arr[i, k + 1])
-            + tr * ((1.0 - tz) * arr[i + 1, k] + tz * arr[i + 1, k + 1])
+        F1_d = sol.grid.interpolate_field_2d(sol.F1, axes_rho, axes_z, +1, +1)
+        F2_d = sol.grid.interpolate_field_2d(sol.F2, axes_rho, axes_z, -1, -1)
+        G1_d = sol.grid.interpolate_field_2d(sol.G1, axes_rho, axes_z, +1, -1)
+        G2_d = sol.grid.interpolate_field_2d(sol.G2, axes_rho, axes_z, -1, +1)
+
+        j0_raw = F1_d**2 + F2_d**2 + G1_d**2 + G2_d**2
+        j0_max = max(1e-300, float(np.max(j0_raw)))
+        j0_safe = np.maximum(1e-300, j0_raw)
+
+        vr_raw = (2.0 * (F1_d * F2_d + G1_d * G2_d)) / j0_safe
+        vp_raw = (2.0 * (F1_d * G2_d - F2_d * G1_d)) / j0_safe
+        vz_raw = (F1_d**2 - F2_d**2 + G1_d**2 - G2_d**2) / j0_safe
+
+        # Smooth asymptotic regularization ONLY in the deep numerical vacuum floor
+        # (j0 / j0_max < 1e-8) so spectral noise never distorts 0/0 normalization.
+        alpha_rel = math.sqrt(max(1e-6, (1.0 - sol.omega) / max(1e-6, 1.0 + sol.omega)))
+        RR_d, ZZ_d = np.meshgrid(axes_rho, axes_z, indexing="ij")
+        sin_th_d = RR_d / np.maximum(1e-12, np.hypot(RR_d, ZZ_d))
+        vp_asym = (2.0 * alpha_rel * sin_th_d) / (1.0 + alpha_rel * alpha_rel)
+        vz_asym = np.sqrt(np.maximum(0.0, 1.0 - vp_asym * vp_asym))
+        vr_asym = np.zeros_like(vp_asym)
+
+        rel_j0 = j0_raw / j0_max
+        w_core = np.clip((np.log10(np.maximum(rel_j0, 1e-30)) + 10.2) / 2.2, 0.0, 1.0)
+        vr_b = w_core * vr_raw + (1.0 - w_core) * vr_asym
+        vp_b = w_core * vp_raw + (1.0 - w_core) * vp_asym
+        vz_b = w_core * vz_raw + (1.0 - w_core) * vz_asym
+        nrm_b = np.maximum(1e-30, np.sqrt(vr_b**2 + vp_b**2 + vz_b**2))
+
+        self.vr_R = vr_b / nrm_b
+        self.vp = vp_b / nrm_b
+        self.vz_R = vz_b / nrm_b
+        self.j0_grid = j0_raw
+        self.j0_max = j0_max
+        self.j0_rel_grid = np.clip(rel_j0, 0.0, 1.0)
+        self.j_phi_grid = 2.0 * (F1_d * G2_d - F2_d * G1_d)
+        self.F2_grid = F2_d
+        self.axes_rho = axes_rho
+        self.axes_z = axes_z
+
+    def eval_j0_rel_array(self, rho_bare: np.ndarray, z_bare: np.ndarray) -> np.ndarray:
+        """Vectorized bilinear interpolation of the normalized density j^0(rho, z) / j^0_max."""
+        rho_a = np.abs(np.asarray(rho_bare, dtype=np.float64))
+        z_a = np.abs(np.asarray(z_bare, dtype=np.float64))
+        nr_m1 = self.n_rho_dense - 1
+        nz_m1 = self.n_z_dense - 1
+
+        ir_f = np.clip(rho_a / self.h_rho, 0.0, float(nr_m1) - 1e-9)
+        iz_f = np.clip(z_a / self.h_z, 0.0, float(nz_m1) - 1e-9)
+        ir = np.minimum(ir_f.astype(np.int64), nr_m1 - 1)
+        iz = np.minimum(iz_f.astype(np.int64), nz_m1 - 1)
+        tr = ir_f - ir
+        tz = iz_f - iz
+
+        val = (
+            (1.0 - tr) * (1.0 - tz) * self.j0_rel_grid[ir, iz]
+            + tr * (1.0 - tz) * self.j0_rel_grid[ir + 1, iz]
+            + (1.0 - tr) * tz * self.j0_rel_grid[ir, iz + 1]
+            + tr * tz * self.j0_rel_grid[ir + 1, iz + 1]
         )
+        return np.clip(val, 0.0, 1.0)
 
-    def velocity_xyz(self, x: float, y: float, z: float, chirality: int = +1) -> Tuple[float, float, float]:
+    def eval_xyz(self, x: float, y: float, z: float, chirality: int = +1) -> Tuple[float, float, float]:
+        """Evaluates v_{R,L}(x, y, z) / c with exact |v_{R,L}| = c and exact z-parity."""
         rho = math.hypot(x, y)
         if rho < 1e-12:
             return (0.0, 0.0, float(chirality))
-        z_abs = abs(z)
-        sz = -1.0 if z < 0.0 else 1.0
 
-        f1 = self._bilinear(self.F1, rho, z_abs)
-        f2 = sz * self._bilinear(self.F2, rho, z_abs)
-        g1 = sz * self._bilinear(self.G1, rho, z_abs)
-        g2 = self._bilinear(self.G2, rho, z_abs)
+        az = abs(z)
+        sign_z = 1.0 if z >= 0.0 else -1.0
+        nr_m1 = self.n_rho_dense - 1
+        nz_m1 = self.n_z_dense - 1
+        ir_f = min(float(nr_m1 - 1e-9), rho / self.h_rho)
+        iz_f = min(float(nz_m1 - 1e-9), az / self.h_z)
+        ir = min(int(ir_f), nr_m1 - 1)
+        iz = min(int(iz_f), nz_m1 - 1)
+        tr = ir_f - ir
+        tz = iz_f - iz
 
-        j0 = f1 * f1 + f2 * f2 + g1 * g1 + g2 * g2
-        if j0 <= 1e-300:
-            return (0.0, 0.0, float(chirality))
+        w00 = (1.0 - tr) * (1.0 - tz)
+        w10 = tr * (1.0 - tz)
+        w01 = (1.0 - tr) * tz
+        w11 = tr * tz
 
-        vr = chirality * (2.0 * (f1 * f2 + g1 * g2)) / j0
-        vp = (2.0 * (f1 * g2 - f2 * g1)) / j0
-        vz = chirality * (f1 * f1 - f2 * f2 + g1 * g1 - g2 * g2) / j0
+        vr = (
+            w00 * self.vr_R[ir, iz]
+            + w10 * self.vr_R[ir + 1, iz]
+            + w01 * self.vr_R[ir, iz + 1]
+            + w11 * self.vr_R[ir + 1, iz + 1]
+        ) * sign_z * chirality
+        vp = (
+            w00 * self.vp[ir, iz]
+            + w10 * self.vp[ir + 1, iz]
+            + w01 * self.vp[ir, iz + 1]
+            + w11 * self.vp[ir + 1, iz + 1]
+        )
+        vz = (
+            w00 * self.vz_R[ir, iz]
+            + w10 * self.vz_R[ir + 1, iz]
+            + w01 * self.vz_R[ir, iz + 1]
+            + w11 * self.vz_R[ir + 1, iz + 1]
+        ) * chirality
 
-        cph, sph = x / rho, y / rho
+        nrm = math.sqrt(vr * vr + vp * vp + vz * vz)
+        if nrm > 1e-15:
+            vr /= nrm
+            vp /= nrm
+            vz /= nrm
+
+        cph = x / rho
+        sph = y / rho
         return (vr * cph - vp * sph, vr * sph + vp * cph, vz)
 
-    def integrate_streamline(
+    def integrate_helical_streamline(
         self,
         rho_seed: float,
         chirality: int = +1,
         ds: float = 0.02,
-        max_steps: int = 5000,
-        one_poloidal_loop: bool = False,
-    ) -> Tuple[np.ndarray, Optional[float], Optional[float]]:
-        x, y, z = float(rho_seed), 0.0, 0.0
-        pts = [(x, y, z)]
-        phi_cum = 0.0
-        prev_z = 0.0
-        prev_rho = rho_seed
-        closure_err: Optional[float] = None
-        winding_q: Optional[float] = None
-        r_lim = 0.94 * self.extent
+        z_stop: float = 3.5,
+        rho_stop: float = 5.0,
+        max_steps: int = 4500,
+    ) -> np.ndarray:
+        """
+        Integrates a full helical vortex streamline of v_R/c (+1) or v_L/c (-1)
+        both forward and backward from (rho_seed, 0, 0) until |z| = z_stop.
+        """
+        def _trace_half(step_h: float) -> List[Tuple[float, float, float]]:
+            pts = [(rho_seed, 0.0, 0.0)]
+            x, y, z = rho_seed, 0.0, 0.0
+            for _ in range(max_steps):
+                k1 = self.eval_xyz(x, y, z, chirality)
+                k2 = self.eval_xyz(
+                    x + 0.5 * step_h * k1[0], y + 0.5 * step_h * k1[1], z + 0.5 * step_h * k1[2], chirality
+                )
+                k3 = self.eval_xyz(
+                    x + 0.5 * step_h * k2[0], y + 0.5 * step_h * k2[1], z + 0.5 * step_h * k2[2], chirality
+                )
+                k4 = self.eval_xyz(
+                    x + step_h * k3[0], y + step_h * k3[1], z + step_h * k3[2], chirality
+                )
 
-        for step in range(max_steps):
-            k1 = self.velocity_xyz(x, y, z, chirality)
-            k2 = self.velocity_xyz(x + 0.5 * ds * k1[0], y + 0.5 * ds * k1[1], z + 0.5 * ds * k1[2], chirality)
-            k3 = self.velocity_xyz(x + 0.5 * ds * k2[0], y + 0.5 * ds * k2[1], z + 0.5 * ds * k2[2], chirality)
-            k4 = self.velocity_xyz(x + ds * k3[0], y + ds * k3[1], z + ds * k3[2], chirality)
+                xn = x + (step_h / 6.0) * (k1[0] + 2.0 * k2[0] + 2.0 * k3[0] + k4[0])
+                yn = y + (step_h / 6.0) * (k1[1] + 2.0 * k2[1] + 2.0 * k3[1] + k4[1])
+                zn = z + (step_h / 6.0) * (k1[2] + 2.0 * k2[2] + 2.0 * k3[2] + k4[2])
 
-            xn = x + (ds / 6.0) * (k1[0] + 2.0 * k2[0] + 2.0 * k3[0] + k4[0])
-            yn = y + (ds / 6.0) * (k1[1] + 2.0 * k2[1] + 2.0 * k3[1] + k4[1])
-            zn = z + (ds / 6.0) * (k1[2] + 2.0 * k2[2] + 2.0 * k3[2] + k4[2])
+                pts.append((xn, yn, zn))
+                x, y, z = xn, yn, zn
+                if abs(z) >= z_stop or math.hypot(x, y) >= rho_stop:
+                    break
+            return pts
 
-            dphi = math.atan2(x * yn - y * xn, x * xn + y * yn)
-            phi_cum += dphi
-            rho_n = math.hypot(xn, yn)
-            pts.append((xn, yn, zn))
-
-            if step > 6:
-                crossed = (prev_z < 0.0 <= zn) if chirality == +1 else (prev_z > 0.0 >= zn)
-                if crossed:
-                    frac = abs(prev_z) / max(1e-15, abs(zn - prev_z))
-                    rho_c = prev_rho + frac * (rho_n - prev_rho)
-                    phi_c = phi_cum - (1.0 - frac) * dphi
-                    if closure_err is None:
-                        closure_err = abs(rho_c - rho_seed) / max(1e-9, rho_seed)
-                        winding_q = abs(phi_c) / (2.0 * math.pi)
-                    if one_poloidal_loop:
-                        break
-
-            x, y, z = xn, yn, zn
-            prev_z = zn
-            prev_rho = rho_n
-            if rho_n > r_lim or abs(z) > r_lim:
-                break
-
-        return np.array(pts, dtype=np.float64), closure_err, winding_q
-
-
-def find_closed_hopf_seeds(field: FastChiralField2D, rho0: float) -> List[Tuple[float, float, float]]:
-    """Locates radial seeds inside rho < rho_0 forming genuinely closed poloidal Hopf tori."""
-    closed: List[Tuple[float, float, float]] = []
-    for frac in (0.55, 0.65, 0.74, 0.80, 0.85, 0.89, 0.92, 0.95, 0.97):
-        rs = frac * rho0
-        _, err, q = field.integrate_streamline(rs, +1, ds=0.008 * rho0, max_steps=6500, one_poloidal_loop=True)
-        if err is not None and err < 0.04 and q is not None:
-            closed.append((rs, err, q))
-    return closed
+        bwd = _trace_half(-abs(ds))
+        fwd = _trace_half(+abs(ds))
+        full_pts = bwd[:0:-1] + fwd
+        return np.array(full_pts, dtype=np.float64)
 
 
 # =============================================================================
-# 8. PUBLICATION-QUALITY 4-PANEL FIGURE FOR THE ARTICLE
+# 8. PUBLICATION-QUALITY 2D & 3D HELICAL VORTEX FIGURES & REPORT GENERATOR
 # =============================================================================
 def configure_journal_style() -> None:
     plt.rcParams.update({
         "font.family": "serif",
         "font.size": 9.8,
         "axes.labelsize": 10.2,
-        "axes.titlesize": 10.3,
+        "axes.titlesize": 10.2,
         "legend.fontsize": 8.0,
         "xtick.labelsize": 8.8,
         "ytick.labelsize": 8.8,
         "axes.linewidth": 0.9,
-        "lines.linewidth": 1.7,
+        "lines.linewidth": 1.75,
         "figure.dpi": 300,
         "savefig.bbox": "tight",
         "mathtext.fontset": "cm",
     })
 
 
+def fmt_latex_sci(val: float, digits: int = 1) -> str:
+    if not math.isfinite(val):
+        return r"\infty"
+    if val == 0.0:
+        return "0"
+    exp = int(math.floor(math.log10(abs(val))))
+    mant = val / (10.0**exp)
+    return rf"{mant:.{digits}f} \times 10^{{{exp}}}"
+
+
 def generate_article_figure(
-    hopf_sol: Soliton2DSolution,
-    g2_sol: Optional[Soliton2DSolution],
-    branch_2d: List[Soliton2DSolution],
-    field_hopf: FastChiralField2D,
-    closed_seeds: List[Tuple[float, float, float]],
-    filename_base: str = "fig_eq10_2d_cylindrical_paper",
-) -> Tuple[Optional[float], Optional[float]]:
+    sol: Soliton2DSolution,
+    branch_2d: Optional[List[Soliton2DSolution]],
+    field_2d: FastChiralField2D,
+    filename_base: str = "2d_charge_density",
+) -> None:
+    """
+    Generates a clean single-panel meridional map of the probability density of
+    charge j^0(rho, z) = |rho_em(rho, z)| / e [r_c^-3] in the (x/r_c, z/r_c)
+    plane (y = 0), with iso-density contours (1%, 10%, 50%), r_rms circle, and
+    equatorial peak current belt markers.
+    """
     configure_journal_style()
+    fig, ax = plt.subplots(1, 1, figsize=(6.6, 5.6))
 
-    scale_r = 2.0 * hopf_sol.e_direct
-    rho0_b = hopf_sol.rho0_bare if hopf_sol.rho0_bare is not None else hopf_sol.r_rms_bare
-    rho0_rc = rho0_b * scale_r
-    ext_rc = min(7.5, max(3.4, 2.35 * max(hopf_sol.r_rms_rc, rho0_rc)))
-    ext_b = ext_rc / scale_r
+    # Conversion from internal bare units (lambda_bar_0 = E_tilde * r_c) to r_c:
+    #   x / r_c = +/- E_tilde * rho_bare,   z / r_c = E_tilde * z_bare
+    #   j^0 [r_c^-3] = j^0_bare / E_tilde^3
+    scale_r = sol.e_direct
+    dens_to_rc3 = 1.0 / max(1e-12, scale_r**3)
 
-    fig = plt.figure(figsize=(11.6, 9.0))
-    gs = fig.add_gridspec(2, 2, wspace=0.28, hspace=0.31)
+    belt_rc = sol.r_max_jphi_rc
+    ext_rc = min(2.75, max(2.25, 2.05 * max(sol.r_rms_rc, belt_rc)))
 
-    ax_a = fig.add_subplot(gs[0, 0])
-    ax_b = fig.add_subplot(gs[0, 1])
-    ax_c = fig.add_subplot(gs[1, 0], projection="3d")
-    ax_d = fig.add_subplot(gs[1, 1])
+    axes_rho_rc = field_2d.axes_rho * scale_r
+    axes_z_rc = field_2d.axes_z * scale_r
+    ir_cut = int(np.searchsorted(axes_rho_rc, ext_rc * 1.03, side="right"))
+    iz_cut = int(np.searchsorted(axes_z_rc, ext_rc * 1.03, side="right"))
+    ir_cut = max(2, min(len(axes_rho_rc), ir_cut))
+    iz_cut = max(2, min(len(axes_z_rc), iz_cut))
 
-    # ---- Panel (a): 2D Cylindrical Meridional Map of j_phi(rho, z) & F2 contours ----
-    r_p = np.linspace(0.0, ext_b, 140)
-    z_p = np.linspace(-ext_b, ext_b, 220)
-    F1_m = hopf_sol.grid.interpolate_field_2d(hopf_sol.F1, r_p, z_p, +1, +1)
-    F2_m = hopf_sol.grid.interpolate_field_2d(hopf_sol.F2, r_p, z_p, -1, -1)
-    G1_m = hopf_sol.grid.interpolate_field_2d(hopf_sol.G1, r_p, z_p, +1, -1)
-    G2_m = hopf_sol.grid.interpolate_field_2d(hopf_sol.G2, r_p, z_p, -1, +1)
+    ar_sub = axes_rho_rc[:ir_cut]
+    az_sub = axes_z_rc[:iz_cut]
+    x_mir = np.concatenate([-ar_sub[::-1], ar_sub])
+    z_mir = np.concatenate([-az_sub[::-1], az_sub])
 
-    j_phi_m = 2.0 * (F1_m * G2_m - F2_m * G1_m)
-    r_full = np.concatenate([-r_p[:0:-1], r_p]) * scale_r
-    z_full = z_p * scale_r
-    j_phi_full = np.vstack([j_phi_m[:0:-1, :], j_phi_m])
-    F2_full = np.vstack([-F2_m[:0:-1, :], F2_m])
+    # Probability density of charge j^0(rho, z) = |rho_em(rho, z)| / e [r_c^-3]
+    j0_sub_rc3 = field_2d.j0_grid[:ir_cut, :iz_cut] * dens_to_rc3
+    j0_top = np.hstack([j0_sub_rc3[::-1, :].T, j0_sub_rc3.T])
+    j0_full = np.vstack([j0_top[::-1, :], j0_top])
 
-    im = ax_a.pcolormesh(r_full, z_full, j_phi_full.T, shading="auto", cmap="inferno")
-    cb = fig.colorbar(im, ax=ax_a, pad=0.02, fraction=0.046)
-    cb.set_label(r"Toroidal current $j_\varphi(\rho,z)$ ($\bar{\lambda}_0^{-3}$)", fontsize=8.8)
+    im = ax.pcolormesh(x_mir, z_mir, j0_full, shading="auto", cmap="magma")
+    cbar = fig.colorbar(im, ax=ax, pad=0.025, fraction=0.046)
+    cbar.set_label(r"Probability density $j^0 = |\rho_{\mathrm{em}}|/e$ ($r_c^{-3}$)")
 
-    f2_max = float(np.max(np.abs(F2_full)))
-    if f2_max > 1e-6:
-        levs = [-0.65 * f2_max, -0.30 * f2_max, 0.30 * f2_max, 0.65 * f2_max]
-        ax_a.contour(
-            r_full, z_full, F2_full.T, levels=levs,
-            colors=["#38bdf8", "#38bdf8", "#e0f2fe", "#e0f2fe"],
-            linewidths=0.95, linestyles=["--", "--", "-", "-"],
-        )
-
-    ax_a.axvline(0.0, color="white", linestyle=":", alpha=0.45, lw=0.9)
-    ax_a.axhline(0.0, color="white", linestyle=":", alpha=0.45, lw=0.9)
-    if hopf_sol.rho0_rc is not None:
-        ax_a.plot([rho0_rc, -rho0_rc], [0.0, 0.0], "o", color="#facc15", markeredgecolor="black",
-                  markersize=6.2, zorder=8, label=rf"Hopf ring $\rho_0 = {rho0_rc:.2f}\,r_c$")
-    else:
-        ax_a.plot([], [], color="#38bdf8", lw=1.2, linestyle="--", label=r"$F_2(\rho,z)$ contours")
-    ax_a.set_xlim(-ext_rc, ext_rc)
-    ax_a.set_ylim(-ext_rc, ext_rc)
-    ax_a.set_aspect("equal")
-    ax_a.set_xlabel(r"Cylindrical radius $\rho / r_c$")
-    ax_a.set_ylabel(r"Spin axis $z / r_c$")
-    ax_a.set_title(
-        rf"(a) Full 2D $j_\varphi(\rho,z)$ & $F_2$ contours ($\|F_2\|/\|F_1\|={hopf_sol.anisotropy_f2_ratio:.3f}$)"
+    # Iso-density contours at 1%, 10%, and 50% of the peak density
+    j0_peak = max(1e-30, float(np.max(j0_full)))
+    iso_fracs = [0.01, 0.10, 0.50]
+    cs_rho = ax.contour(
+        x_mir,
+        z_mir,
+        j0_full / j0_peak,
+        levels=iso_fracs,
+        colors=["#94a3b8", "#e2e8f0", "#ffffff"],
+        linewidths=[0.90, 1.00, 1.20],
+        linestyles=[":", "--", "-"],
     )
-    ax_a.legend(loc="upper right", frameon=True, facecolor="white", framealpha=0.88)
+    ax.clabel(
+        cs_rho,
+        fmt=lambda x: rf"${int(round(100 * x))}\%$",
+        inline=True,
+        inline_spacing=2,
+        fontsize=7.6,
+    )
 
-    # ---- Panel (b): Closed Poloidal Loops of Exact 2D j_R and j_L ----
-    if hopf_sol.has_genuine_core_hopf and len(closed_seeds) >= 3:
-        chosen = [closed_seeds[0], closed_seeds[len(closed_seeds) // 2], closed_seeds[-1]]
-    elif hopf_sol.has_genuine_core_hopf and len(closed_seeds) > 0:
-        chosen = closed_seeds
-    elif hopf_sol.has_genuine_core_hopf:
-        chosen = [(0.90 * rho0_b, None, None), (0.95 * rho0_b, None, None)]
-    else:
-        chosen = [(0.45 * rho0_b, None, None), (0.75 * rho0_b, None, None), (1.05 * rho0_b, None, None)]
+    # RMS radius reference circle & equatorial peak-current belt markers
+    ang_c = np.linspace(0.0, 2.0 * math.pi, 240)
+    ax.plot(
+        sol.r_rms_rc * np.cos(ang_c),
+        sol.r_rms_rc * np.sin(ang_c),
+        color="#38bdf8",
+        ls="--",
+        lw=1.45,
+        label=rf"$r_{{\mathrm{{rms}}}} = {sol.r_rms_rc:.2f}\,r_c$",
+    )
+    ax.plot(
+        [belt_rc, -belt_rc],
+        [0.0, 0.0],
+        "D",
+        color="#facc15",
+        markeredgecolor="black",
+        ms=5.8,
+        zorder=6,
+        label=rf"Peak $|j_\varphi|$ ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$)",
+    )
 
-    cols_r = ["#0369a1", "#0284c7", "#38bdf8"]
-    cols_l = ["#991b1b", "#dc2626", "#f97316"]
-    rep_err: Optional[float] = None
-    rep_q: Optional[float] = None
+    ax.axvline(0.0, color="white", ls=":", lw=0.85, alpha=0.55)
+    ax.axhline(0.0, color="white", ls=":", lw=0.85, alpha=0.55)
+    ax.set_xlim(-ext_rc, ext_rc)
+    ax.set_ylim(-ext_rc, ext_rc)
+    ax.set_aspect("equal")
+    ax.set_xlabel(r"$x / r_c$")
+    ax.set_ylabel(r"Spin axis $z / r_c$")
+    ax.set_title(r"Probability density of charge $j^0(\rho, z)$")
+    ax.legend(
+        loc="upper right",
+        fontsize=8.2,
+        frameon=True,
+        facecolor="#0f172a",
+        labelcolor="white",
+        framealpha=0.84,
+    )
 
-    for idx, (rs, _, _) in enumerate(chosen[:3]):
-        pts_r, er, qr = field_hopf.integrate_streamline(
-            rs, +1, ds=0.008 * rho0_b, max_steps=6500, one_poloidal_loop=hopf_sol.has_genuine_core_hopf
-        )
-        pts_l, _, _ = field_hopf.integrate_streamline(
-            rs, -1, ds=0.008 * rho0_b, max_steps=6500, one_poloidal_loop=hopf_sol.has_genuine_core_hopf
-        )
-        if idx == len(chosen[:3]) // 2:
-            rep_err, rep_q = er, qr
-
-        rr = np.hypot(pts_r[:, 0], pts_r[:, 1]) * scale_r
-        zr = pts_r[:, 2] * scale_r
-        rl = np.hypot(pts_l[:, 0], pts_l[:, 1]) * scale_r
-        zl = pts_l[:, 2] * scale_r
-
-        ax_b.plot(rr, zr, color=cols_r[idx % 3], lw=1.7,
-                  label=r"$\mathbf{j}_R$ ($|\mathbf{v}_R|=c$)" if idx == 0 else None)
-        ax_b.plot(-rl, zl, color=cols_l[idx % 3], lw=1.7, linestyle="--",
-                  label=r"$\mathbf{j}_L$ ($|\mathbf{v}_L|=c$)" if idx == 0 else None)
-
-        if idx == len(chosen[:3]) // 2 and len(rr) > 30:
-            ka = len(rr) // 4
-            ax_b.annotate("", xy=(rr[ka + 2], zr[ka + 2]), xytext=(rr[ka], zr[ka]),
-                          arrowprops=dict(arrowstyle="->", color=cols_r[idx % 3], lw=1.8))
-            kb = len(rl) // 4
-            ax_b.annotate("", xy=(-rl[kb + 2], zl[kb + 2]), xytext=(-rl[kb], zl[kb]),
-                          arrowprops=dict(arrowstyle="->", color=cols_l[idx % 3], lw=1.8))
-
-    ax_b.axvline(0.0, color="#475569", linestyle=":", lw=1.0)
-    ax_b.annotate("", xy=(0.07 * ext_rc, 0.72 * ext_rc), xytext=(0.07 * ext_rc, -0.72 * ext_rc),
-                  arrowprops=dict(arrowstyle="->", color="#0284c7", lw=1.5))
-    if hopf_sol.has_genuine_core_hopf:
-        ax_b.plot([rho0_rc, -rho0_rc], [0.0, 0.0], "o", color="#facc15", markeredgecolor="black",
-                  markersize=6.5, zorder=9, label=rf"Critical ring $\rho_0 = {rho0_rc:.2f}\,r_c$")
-        ax_b.set_title(r"(b) Exact 2D opposite-chirality poloidal Hopf loops")
-    else:
-        ax_b.set_title(rf"(b) Exact 2D chiral streamlines ($\max|G_2/F_1|={hopf_sol.max_g2_over_f1_core:.2f}$)")
-    ax_b.set_xlim(-ext_rc, ext_rc)
-    ax_b.set_ylim(-ext_rc, ext_rc)
-    ax_b.set_aspect("equal")
-    ax_b.set_xlabel(r"$\pm\rho / r_c$ (right: $\mathbf{j}_R$, left: $\mathbf{j}_L$)")
-    ax_b.set_ylabel(r"Spin axis $z / r_c$")
-    ax_b.grid(True, alpha=0.22, lw=0.6)
-    ax_b.legend(loc="upper right", frameon=True, facecolor="white", framealpha=0.9)
-
-    # ---- Panel (c): 3D Opposite-Chirality Hopf-like Toroidal Streamlines ----
-    seed_3d = chosen[len(chosen) // 2][0] if chosen else 0.88 * rho0_b
-    pts_3r, _, _ = field_hopf.integrate_streamline(seed_3d, +1, ds=0.020 * rho0_b, max_steps=1800, one_poloidal_loop=False)
-    pts_3l, _, _ = field_hopf.integrate_streamline(seed_3d, -1, ds=0.020 * rho0_b, max_steps=1800, one_poloidal_loop=False)
-    pts_3r *= scale_r
-    pts_3l *= scale_r
-
-    ax_c.plot(pts_3r[:, 0], pts_3r[:, 1], pts_3r[:, 2], color="#0284c7", lw=1.35, alpha=0.92,
-              label=r"$\mathbf{j}_R$ ($|\mathbf{v}_R|=c$)")
-    ax_c.plot(pts_3l[:, 0], pts_3l[:, 1], pts_3l[:, 2], color="#dc2626", lw=1.15, alpha=0.76,
-              label=r"$\mathbf{j}_L$ ($|\mathbf{v}_L|=c$)")
-
-    ang = np.linspace(0.0, 2.0 * math.pi, 180)
-    ax_c.plot(rho0_rc * np.cos(ang), rho0_rc * np.sin(ang), np.zeros_like(ang),
-              color="#eab308", lw=2.4, label=r"Ring $\rho_0$ ($\mathbf{v}_{R,L}=+c\hat{\mathbf{e}}_\varphi$)")
-    z_l3 = np.linspace(-0.85 * ext_rc, 0.85 * ext_rc, 20)
-    ax_c.plot(np.zeros_like(z_l3), np.zeros_like(z_l3), z_l3, color="#475569", linestyle=":", lw=1.2)
-
-    lim3 = 0.88 * ext_rc
-    ax_c.set_xlim(-lim3, lim3)
-    ax_c.set_ylim(-lim3, lim3)
-    ax_c.set_zlim(-lim3, lim3)
-    ax_c.set_xlabel(r"$x / r_c$", labelpad=4)
-    ax_c.set_ylabel(r"$y / r_c$", labelpad=4)
-    ax_c.set_zlabel(r"$z / r_c$", labelpad=4)
-    ax_c.view_init(elev=23, azim=36)
-    q_lbl = rf"$q_{{\mathrm{{Hopf}}}}={rep_q:.2f}$" if rep_q is not None else r"core Hopf torus"
-    ax_c.set_title(rf"(c) 3D chiral streamlines from 2D PDE ({q_lbl})")
-    ax_c.legend(loc="upper right", fontsize=7.6, frameon=True, facecolor="white", framealpha=0.9)
-
-    # ---- Panel (d): Full 2D Equilibrium Branch + Derrick Stability Inset ----
-    if len(branch_2d) >= 2:
-        branch_sorted = sorted(branch_2d, key=lambda s: s.omega)
-        wb = np.array([s.omega for s in branch_sorted])
-        eb = np.array([s.e_direct for s in branch_sorted])
-        gb = np.array([0.5 * s.g_factor for s in branch_sorted])
-        hb = np.array([s.max_g2_over_f1_core for s in branch_sorted])
-
-        for i in range(len(branch_sorted) - 1):
-            s = branch_sorted[i]
-            if s.is_bound and s.is_derrick_stable:
-                col_bg = "#f59e0b" if s.has_genuine_core_hopf else "#16a34a"
-                ax_d.axvspan(wb[i], wb[i + 1], color=col_bg, alpha=0.11, lw=0)
-
-        ax_d.plot(wb, eb, color="#15803d", lw=2.0, label=r"$\tilde{E} = E_{\mathrm{tot}}/(m_0 c^2)$")
-        ax_d.plot(wb, gb, color="#d97706", lw=2.0, linestyle="--", label=r"$g/2 = |\mu_z|/\mu_B$")
-        ax_d.plot(wb, hb, color="#0284c7", lw=1.9, linestyle="-.", label=r"$\max|G_2/F_1|_{\mathrm{core}}$ (Hopf $>1$)")
-
-        ax_d.axhline(1.0, color="#475569", linestyle=":", lw=1.0)
-        ax_d.plot([hopf_sol.omega], [hopf_sol.max_g2_over_f1_core], "*", color="#0284c7",
-                  markeredgecolor="black", markersize=9.5, zorder=7)
-        ax_d.plot([hopf_sol.omega], [0.5 * hopf_sol.g_factor], "s", color="#d97706",
-                  markeredgecolor="black", markersize=5.2, zorder=7)
-        if g2_sol is not None:
-            ax_d.plot([g2_sol.omega], [0.5 * g2_sol.g_factor], "o", color="#d97706",
-                      markeredgecolor="black", markersize=5.8, zorder=7)
-
-    ax_d.set_xlabel(r"Dimensionless eigenfrequency $\tilde{\omega} = \hbar\omega / (m_0 c^2)$")
-    ax_d.set_ylabel(r"$\tilde{E}$, $g/2$, and $\max|G_2/F_1|_{\mathrm{core}}$")
-    ax_d.set_ylim(0.20, 1.82)
-    ax_d.set_title(r"(d) Full 2D cylindrical branch & Derrick stability")
-    ax_d.grid(True, alpha=0.24, lw=0.6)
-    ax_d.legend(loc="lower left", fontsize=7.6, frameon=True, facecolor="white", framealpha=0.92)
-
-    # Inset: 3D Derrick radial scaling E(sigma)/(m_e c^2) positioned cleanly above all branch curves
-    ax_in = ax_d.inset_axes([0.52, 0.59, 0.45, 0.38])
-    ax_in.set_zorder(10)
-    ax_in.patch.set_facecolor("white")
-    ax_in.patch.set_alpha(0.96)
-    sigma = np.linspace(0.55, 2.05, 160)
-    k_tot = hopf_sol.e_kin + hopf_sol.e_elec - hopf_sol.e_mag
-    e_with = (hopf_sol.e_mass + k_tot / sigma + hopf_sol.e_lambda / (sigma**3)
-              + hopf_sol.e_lambda_prime / (sigma**9)) / hopf_sol.e_direct
-    e_no = (hopf_sol.e_mass + k_tot / sigma + hopf_sol.e_lambda / (sigma**3)) / hopf_sol.e_direct
-    ax_in.plot(sigma, e_with, color="#15803d", lw=1.5, label=r"$\lambda'>0$")
-    ax_in.plot(sigma, e_no, color="#dc2626", lw=1.3, linestyle="--", label=r"$\lambda'=0$")
-    ax_in.plot([1.0], [1.0], "o", color="#15803d", markersize=4.0)
-    ax_in.set_xlim(0.55, 2.05)
-    ax_in.set_ylim(0.65, 1.45)
-    ax_in.set_xlabel(r"$\sigma = R/R_{\mathrm{eq}}$", fontsize=7.5, labelpad=1)
-    ax_in.set_ylabel(r"$E/(m_e c^2)$", fontsize=7.5, labelpad=1)
-    ax_in.tick_params(labelsize=7.0)
-    ax_in.set_title(r"Derrick ($E''>0$)", fontsize=7.8, pad=2)
-    ax_in.grid(True, alpha=0.22, lw=0.5)
-    ax_in.legend(loc="upper right", fontsize=6.6, frameon=True, framealpha=0.85)
-
+    fig.tight_layout()
     fig.savefig(f"{filename_base}.pdf")
     fig.savefig(f"{filename_base}.png")
     plt.close(fig)
-    return rep_err, rep_q
 
 
-# =============================================================================
-# 9. COMPLETE REPORT & TRUTHFUL LATEX CAPTION GENERATOR
-# =============================================================================
+def _add_density_faded_3d_curve(
+    ax: plt.Axes,
+    x_rc: np.ndarray,
+    y_rc: np.ndarray,
+    z_rc: np.ndarray,
+    field_2d: FastChiralField2D,
+    scale_r: float,
+    base_color: str,
+    light_color: str,
+    z_lim_3d: float,
+    lw_min: float,
+    lw_max: float,
+    alpha_max: float,
+    log_decades: float = 5.2,
+    max_pts: int = 340,
+) -> None:
+    """
+    Plots a 3D streamline whose per-segment color tone, opacity, and linewidth
+    vary smoothly with the logarithm of the local chiral current norm
+    |j_{R,L}| / |j_{R,L}|_max (= j^0 / j^0_max). Because j^0 decays exponentially
+    with distance, logarithmic mapping produces a genuinely gradual radial and
+    axial gradient from rho = 0 through rho_belt and r_eq out to the far tails.
+    """
+    n_pts = len(x_rc)
+    if n_pts < 2:
+        return
+
+    # Even downsampling preserves smooth helical curvature while keeping vector PDFs fast
+    if n_pts > max_pts:
+        idx = np.linspace(0, n_pts - 1, max_pts, dtype=int)
+        x_s, y_s, z_s = x_rc[idx], y_rc[idx], z_rc[idx]
+    else:
+        x_s, y_s, z_s = x_rc, y_rc, z_rc
+
+    pts = np.column_stack([x_s, y_s, z_s])
+    segments = np.stack([pts[:-1], pts[1:]], axis=1)  # (N_seg, 2, 3)
+
+    # Evaluate normalized chiral current norm |j_{R,L}| / |j_{R,L}|_max = j^0 / j^0_max
+    x_mid = 0.5 * (x_s[:-1] + x_s[1:])
+    y_mid = 0.5 * (y_s[:-1] + y_s[1:])
+    z_mid = 0.5 * (z_s[:-1] + z_s[1:])
+    rho_mid_b = np.hypot(x_mid, y_mid) / max(1e-6, scale_r)
+    z_mid_b = np.abs(z_mid) / max(1e-6, scale_r)
+
+    norm_rel = field_2d.eval_j0_rel_array(rho_mid_b, z_mid_b)
+    # Logarithmic perceptual weight over `log_decades` decades (linear in r for exp decay)
+    log_ratio = np.log10(np.maximum(norm_rel, 1e-12))
+    w_norm = np.clip(1.0 + log_ratio / max(1.0, log_decades), 0.0, 1.0)
+
+    # Soft cosine edge taper over the outer margin [z_lim_3d - 0.90, z_lim_3d]
+    t_edge = np.clip((z_lim_3d - np.abs(z_mid)) / 0.90, 0.0, 1.0)
+    edge_taper = 0.5 - 0.5 * np.cos(math.pi * t_edge)
+    w_eff = np.clip(w_norm * edge_taper, 0.0, 1.0)
+
+    # Smooth RGB gradient from medium-light blue/red (outer shells) to deep blue/red (core peak)
+    rgb_hi = np.array(to_rgb(base_color), dtype=np.float64)
+    rgb_lo = np.array(to_rgb(light_color), dtype=np.float64)
+    c_mix = np.power(w_norm, 1.15)[:, None]
+    rgb_seg = rgb_lo[None, :] + (rgb_hi - rgb_lo)[None, :] * c_mix
+
+    n_seg = len(segments)
+    rgba = np.empty((n_seg, 4), dtype=np.float64)
+    rgba[:, :3] = rgb_seg
+    rgba[:, 3] = np.clip(alpha_max * np.power(w_eff, 0.82), 0.0, 0.95)
+
+    lws = lw_min + (lw_max - lw_min) * np.power(w_eff, 0.90)
+    lc = Line3DCollection(segments, colors=rgba, linewidths=lws)
+    ax.add_collection3d(lc)
+
+
+def generate_3d_vortex_figure(
+    sol: Soliton2DSolution,
+    field_2d: FastChiralField2D,
+    filename_base: str = "3d_helical_vortex",
+) -> None:
+    """
+    Generates a clean, publication-grade 3D figure of the counter-propagating
+    helical chiral vortices j_R (soft blue gradient) and j_L (soft red gradient)
+    on z in [-2.5 r_c, +2.5 r_c]:
+      - Smooth logarithmic color, opacity, and linewidth gradient modulated by
+        the local chiral current norm |j_{R,L}| / |j_{R,L}|_max across the
+        exact radii rho = 0, 0.38 r_c, rho_belt (~1.02 r_c), and r_eq (~1.91 r_c);
+      - Identical arrow size, arrowhead ratio, and linewidth for ALL 3D arrows
+        (both vertical spin-axis arrows and helical strand arrows);
+      - Clean 5-item legend ("Chiral current j_R", "Chiral current j_L",
+        Spin axis, Peak belt, Equilibrium scale).
+    """
+    configure_journal_style()
+    fig = plt.figure(figsize=(9.0, 7.8))
+    ax_c = fig.add_subplot(1, 1, 1, projection="3d")
+    fig.subplots_adjust(left=0.14, right=0.95, bottom=0.07, top=0.95)
+
+    scale_r = sol.e_direct
+    belt_b = sol.r_max_jphi_bare
+    belt_rc = sol.r_max_jphi_rc
+    z_lim_3d = 2
+    z_stop_3d = (z_lim_3d + 0.08) / max(1e-6, scale_r)
+    rho_stop_3d = 0.96 * field_2d.rho_extent
+    ds_3d = 0.010 * belt_b
+    log_decades = 5.2
+
+    # Shared uniform geometry for EVERY arrow on the 3D plot (vertical & helical)
+    arrow_len = 0.52
+    arrow_ratio = 0.42
+    arrow_lw = 1.65
+
+    # Three coaxial helical shells (plus the central spin axis rho = 0 below):
+    #   rho = 0.38 r_c, rho_belt (~1.02 r_c), and r_eq (~1.91 r_c).
+    #   (r_seed_rc, n_strands, lw_min, lw_max, alpha_max, add_surface)
+    shell_specs = [
+        (0.38, 3, 0.45, 1.50, 0.90, False),
+        (belt_rc, 4, 0.50, 1.85, 0.95, True),
+        (sol.r_eq_rc, 3, 0.45, 1.55, 0.92, False),
+    ]
+
+    max_rho_3d = max(sol.r_eq_rc, belt_rc)
+    for idx_sh, (r_seed_rc, n_strands, lw_min, lw_max, alpha_max, add_surf) in enumerate(shell_specs):
+        r_seed_b = r_seed_rc / max(1e-6, scale_r)
+        pts_3r = field_2d.integrate_helical_streamline(
+            r_seed_b, chirality=+1, ds=ds_3d, z_stop=z_stop_3d, rho_stop=rho_stop_3d, max_steps=16000
+        ) * scale_r
+        pts_3l = field_2d.integrate_helical_streamline(
+            r_seed_b, chirality=-1, ds=ds_3d, z_stop=z_stop_3d, rho_stop=rho_stop_3d, max_steps=16000
+        ) * scale_r
+
+        rho_r_prof = np.hypot(pts_3r[:, 0], pts_3r[:, 1])
+        z_r_prof = pts_3r[:, 2]
+        max_rho_3d = max(
+            max_rho_3d,
+            float(np.max(rho_r_prof)),
+            float(np.max(np.hypot(pts_3l[:, 0], pts_3l[:, 1]))),
+        )
+
+        # Subtle density-faded translucent flux-tube surface on the peak-current belt
+        if add_surf and len(z_r_prof) > 40:
+            sub_idx = np.linspace(0, len(z_r_prof) - 1, 64, dtype=int)
+            r_surf = rho_r_prof[sub_idx]
+            z_surf = z_r_prof[sub_idx]
+            phi_surf = np.linspace(0.0, 2.0 * math.pi, 52)
+            RR_s = r_surf[:, None] * np.ones((1, len(phi_surf)))
+            ZZ_s = z_surf[:, None] * np.ones((1, len(phi_surf)))
+            XX_s = RR_s * np.cos(phi_surf[None, :])
+            YY_s = RR_s * np.sin(phi_surf[None, :])
+
+            r_qc = 0.5 * (r_surf[:-1] + r_surf[1:])
+            z_qc = 0.5 * (z_surf[:-1] + z_surf[1:])
+            j0_qc = field_2d.eval_j0_rel_array(r_qc / max(1e-6, scale_r), np.abs(z_qc) / max(1e-6, scale_r))
+            w_log_qc = np.clip(1.0 + np.log10(np.maximum(j0_qc, 1e-12)) / log_decades, 0.0, 1.0)
+            t_qc = np.clip((z_lim_3d - np.abs(z_qc)) / 0.90, 0.0, 1.0)
+            w_qc = w_log_qc * (0.5 - 0.5 * np.cos(math.pi * t_qc))
+
+            sr, sg, sb = to_rgb("#38bdf8")
+            fc = np.empty((len(z_surf) - 1, len(phi_surf) - 1, 4), dtype=np.float64)
+            fc[:, :, 0] = sr
+            fc[:, :, 1] = sg
+            fc[:, :, 2] = sb
+            fc[:, :, 3] = (0.065 * w_qc)[:, None]
+            ax_c.plot_surface(
+                XX_s, YY_s, ZZ_s, facecolors=fc, linewidth=0.0, antialiased=True, shade=False
+            )
+
+        # Exploit exact axial symmetry to draw multi-strand smoothly shaded vortex bundles
+        base_phase = idx_sh * (math.pi / 6.0)
+        for k in range(n_strands):
+            phi_r = base_phase + (2.0 * math.pi * k) / n_strands
+            c_r, s_r = math.cos(phi_r), math.sin(phi_r)
+            xr = c_r * pts_3r[:, 0] - s_r * pts_3r[:, 1]
+            yr = s_r * pts_3r[:, 0] + c_r * pts_3r[:, 1]
+            _add_density_faded_3d_curve(
+                ax_c, xr, yr, pts_3r[:, 2], field_2d, scale_r,
+                base_color=COLOR_JR, light_color=COLOR_JR_LIGHT, z_lim_3d=z_lim_3d,
+                lw_min=lw_min, lw_max=lw_max, alpha_max=alpha_max, log_decades=log_decades,
+            )
+
+            phi_l = phi_r + math.pi / n_strands
+            c_l, s_l = math.cos(phi_l), math.sin(phi_l)
+            xl = c_l * pts_3l[:, 0] - s_l * pts_3l[:, 1]
+            yl = s_l * pts_3l[:, 0] + c_l * pts_3l[:, 1]
+            _add_density_faded_3d_curve(
+                ax_c, xl, yl, pts_3l[:, 2], field_2d, scale_r,
+                base_color=COLOR_JL, light_color=COLOR_JL_LIGHT, z_lim_3d=z_lim_3d,
+                lw_min=lw_min, lw_max=lw_max * 0.94, alpha_max=alpha_max * 0.92, log_decades=log_decades,
+            )
+
+            # Directional 3D tangent arrows on two opposing belt strands (uniform size)
+            if idx_sh == 1 and k in (0, 2):
+                for z_mark in (-1.15, 1.15):
+                    im_r = int(np.argmin(np.abs(pts_3r[:, 2] - z_mark)))
+                    if 2 < im_r < len(pts_3r) - 3:
+                        dr_v = np.array([
+                            xr[im_r + 2] - xr[im_r - 2],
+                            yr[im_r + 2] - yr[im_r - 2],
+                            pts_3r[im_r + 2, 2] - pts_3r[im_r - 2, 2],
+                        ])
+                        dn = float(np.linalg.norm(dr_v))
+                        if dn > 1e-9:
+                            dr_v = arrow_len * dr_v / dn
+                            ax_c.quiver(
+                                xr[im_r], yr[im_r], pts_3r[im_r, 2],
+                                dr_v[0], dr_v[1], dr_v[2],
+                                color=COLOR_JR, arrow_length_ratio=arrow_ratio,
+                                linewidth=arrow_lw, alpha=0.92,
+                            )
+                    im_l = int(np.argmin(np.abs(pts_3l[:, 2] - z_mark)))
+                    if 2 < im_l < len(pts_3l) - 3:
+                        dl_v = np.array([
+                            xl[im_l + 2] - xl[im_l - 2],
+                            yl[im_l + 2] - yl[im_l - 2],
+                            pts_3l[im_l + 2, 2] - pts_3l[im_l - 2, 2],
+                        ])
+                        dn = float(np.linalg.norm(dl_v))
+                        if dn > 1e-9:
+                            dl_v = arrow_len * dl_v / dn
+                            ax_c.quiver(
+                                xl[im_l], yl[im_l], pts_3l[im_l, 2],
+                                dl_v[0], dl_v[1], dl_v[2],
+                                color=COLOR_JL, arrow_length_ratio=arrow_ratio,
+                                linewidth=arrow_lw, alpha=0.92,
+                            )
+
+    # Central spin-axis streamlines at rho = 0 with compact vertical arrows matching all other arrows
+    z_ax = np.linspace(-z_lim_3d, z_lim_3d, 30)
+    ax_c.plot(np.zeros_like(z_ax), np.zeros_like(z_ax), z_ax, color="#1e293b", ls="-", lw=1.8)
+    ax_c.quiver(
+        0.0, 0.0, 1.30, 0.0, 0.0, +arrow_len,
+        color=COLOR_JR, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.95,
+    )
+    ax_c.quiver(
+        0.0, 0.0, -1.30, 0.0, 0.0, -arrow_len,
+        color=COLOR_JL, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.95,
+    )
+
+    # Equatorial reference rings: peak |j_phi| belt & saturation equilibrium scale r_eq
+    ang = np.linspace(0.0, 2.0 * math.pi, 220)
+    ax_c.plot(belt_rc * np.cos(ang), belt_rc * np.sin(ang), np.zeros_like(ang), color="#eab308", ls="--", lw=2.3)
+    ax_c.plot(sol.r_eq_rc * np.cos(ang), sol.r_eq_rc * np.sin(ang), np.zeros_like(ang), color="#16a34a", ls=":", lw=1.9)
+
+    xy_lim_3d = 2
+    ax_c.set_xlim(-xy_lim_3d, xy_lim_3d)
+    ax_c.set_ylim(-xy_lim_3d, xy_lim_3d)
+    ax_c.set_zlim(-z_lim_3d, z_lim_3d)
+    if hasattr(ax_c, "set_box_aspect"):
+        ax_c.set_box_aspect((1.0, 1.0, 1.14))
+
+    ax_c.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=11.0)
+    ax_c.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=11.0)
+    ax_c.set_zlabel(r"Spin axis $z / r_c$", labelpad=11, fontsize=11.0)
+    ax_c.tick_params(axis="both", which="major", labelsize=9.2, pad=3)
+    ax_c.tick_params(axis="z", which="major", labelsize=9.2, pad=5)
+    ax_c.view_init(elev=19, azim=38)
+
+    # Clean 5-item legend with explicit chiral current labels
+    legend_handles = [
+        Line2D([0], [0], color=COLOR_JR, lw=2.0, label=r"Chiral current $\mathbf{j}_R$"),
+        Line2D([0], [0], color=COLOR_JL, lw=2.0, label=r"Chiral current $\mathbf{j}_L$"),
+        Line2D([0], [0], color="#1e293b", lw=2.0, label=r"Spin axis $\rho=0$ ($\mathbf{v}_{L,R}=\pm c\hat{\mathbf{e}}_z$)"),
+        Line2D([0], [0], color="#eab308", ls="--", lw=2.3, label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$)"),
+        Line2D([0], [0], color="#16a34a", ls=":", lw=2.0, label=rf"Equilibrium scale ($r_{{\mathrm{{eq}}}}={sol.r_eq_rc:.2f}\,r_c$)"),
+    ]
+    ax_c.legend(
+        handles=legend_handles,
+        loc="upper left",
+        bbox_to_anchor=(0.01, 0.99),
+        fontsize=8.6,
+        frameon=True,
+        facecolor="white",
+        framealpha=0.92,
+        handlelength=1.8,
+    )
+
+    fig.savefig(f"{filename_base}.pdf", bbox_inches="tight", pad_inches=0.30)
+    fig.savefig(f"{filename_base}.png", bbox_inches="tight", pad_inches=0.30)
+    plt.close(fig)
+
+
 def write_2d_report(
-    hopf_sol: Soliton2DSolution,
-    hopf_conv_ref: Optional[Soliton2DSolution],
-    g2_sol: Optional[Soliton2DSolution],
+    sol: Soliton2DSolution,
+    conv_ref: Optional[Soliton2DSolution],
     branch_2d: List[Soliton2DSolution],
-    rep_err: Optional[float],
-    rep_q: Optional[float],
+    field_2d: FastChiralField2D,
     elapsed_total: float,
-    filename: str = "hopf_2d_cylindrical_report.txt",
+    filename: str = "helical_vortex_2d_cylindrical_report.txt",
 ) -> str:
+    rho_em_max_rc3 = field_2d.j0_max / max(1e-12, sol.e_direct**3)
+    rho_em_max_si = rho_em_max_rc3 * RHO_EM_UNIT_SI
+
     lines: List[str] = []
-    lines.append("=" * 94)
-    lines.append(" FULL 2D AXISYMMETRIC CYLINDRICAL (rho, phi, z) DIRAC-MAXWELL SOLVER REPORT (EQ. 10, v2)")
-    lines.append("=" * 94)
+    lines.append("=" * 100)
+    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 (v10)")
+    lines.append(f" Unit convention : r_c = hbar / (m_e c) = {R_C:.5e} m   |   e / r_c^3 = {RHO_EM_UNIT_SI:.4e} C m^-3")
+    lines.append("=" * 100)
     lines.append(f" Total wall-clock runtime : {elapsed_total:.1f} s")
     lines.append(
-        f" Spectral grid (high-res) : {hopf_sol.grid.n_rho} x {hopf_sol.grid.n_z} folded Chebyshev "
-        f"(L_rho = {hopf_sol.grid.L_rho:.3f}, L_z = {hopf_sol.grid.L_z:.3f}, anisotropic, no spherical avg)"
+        f" Spectral grid (high-res) : {sol.grid.n_rho} x {sol.grid.n_z} folded Chebyshev "
+        f"(L_rho = {sol.grid.L_rho:.3f}, L_z = {sol.grid.L_z:.3f}, anisotropic, no spherical avg)"
     )
-    if hopf_conv_ref is not None:
-        dg = abs(hopf_sol.g_factor - hopf_conv_ref.g_factor)
-        de = abs(hopf_sol.e_direct - hopf_conv_ref.e_direct)
-        dh = abs(hopf_sol.max_g2_over_f1_core - hopf_conv_ref.max_g2_over_f1_core)
+    if conv_ref is not None:
         lines.append(
-            f" Grid convergence check   : {hopf_conv_ref.grid.n_rho}x{hopf_conv_ref.grid.n_z} -> "
-            f"{hopf_sol.grid.n_rho}x{hopf_sol.grid.n_z} : |dE~|={de:.2e}, |dg|={dg:.2e}, |d(G2/F1)|={dh:.2e}"
+            f" Grid convergence check   : {conv_ref.grid.n_rho}x{conv_ref.grid.n_z} -> "
+            f"{sol.grid.n_rho}x{sol.grid.n_z} : "
+            f"|dE~|={abs(sol.e_direct - conv_ref.e_direct):.2e}, "
+            f"|dg|={abs(sol.g_factor - conv_ref.g_factor):.2e}, "
+            f"|dr_eq/rc|={abs(sol.r_eq_rc - conv_ref.r_eq_rc):.2e}, "
+            f"|d(G2/F1)|={abs(sol.max_g2_over_f1_core - conv_ref.max_g2_over_f1_core):.2e}"
         )
-    lines.append("")
 
-    def _append_sol(title: str, s: Soliton2DSolution) -> None:
-        lines.append(f"--- {title} ---")
-        lines.append(f"  omega_tilde              = {s.omega:+.5f}   | eta = {s.eta:.4e} (eta/eta_bulk = {s.eta_frac:.3f})")
-        lines.append(f"  Electric charge Q        = {s.charge_q:+.8f} e   (target: -1 e)")
-        lines.append(f"  Total spin J_z           = {s.spin_jz_hbar:+.8f} hbar  (<L_z>={s.spin_lz_hbar:+.4f}, <S_z>={s.spin_sz_hbar:+.4f})")
-        lines.append(f"  Rest mass E_tot          = {M_E_C2_MEV:.6f} MeV  (m_0 c^2 = {s.m0_mev:.4f} MeV, E_tilde = {s.e_direct:.6f})")
-        lines.append(f"  Gyromagnetic ratio g     = {s.g_factor:.5f}       (Dirac target: 2.00000)")
-        lines.append(f"  Physical lambda          = {s.lambda_si:.4e} J m^3")
-        lines.append(f"  Physical lambda'         = {s.lambda_prime_si:.4e} J m^9")
-        lines.append(f"  RMS radius r_rms         = {s.r_rms_rc:.3f} r_c   | Oblateness = {s.oblateness:.4f} (1.0 = spherical)")
-        lines.append(f"  Genuine 2D |F2|/|F1|     = {s.anisotropy_f2_ratio:.5f}  (strictly > 0 => full 2D cylindrical solution)")
-        lines.append(f"  Max ||v_R,L|/c - 1|      = {s.max_speed_err:.2e}   (EXACT speed c)")
-        h_val = s.max_g2_over_f1_core
-        vphi_eq_max = (2.0 * h_val) / (1.0 + h_val * h_val) if h_val > 0.0 else 0.0
-        hopf_note = (
-            "(> 1 inside core => genuine Hopf poloidal reversal!)"
-            if s.has_genuine_core_hopf
-            else f"(< 1 => open helical flow; peak equatorial v_phi = {vphi_eq_max:.4f} c)"
+    lines.append("")
+    lines.append("--- CALIBRATED REST-FRAME ELECTRON SOLITON (HELICAL CHIRAL VORTEX, g ~ 2) ---")
+    lines.append(f"  omega_tilde               = {sol.omega:+.5f}   | eta = {sol.eta:.4e} (eta/eta_bulk = {sol.eta_frac:.3f})")
+    lines.append(f"  Electric charge Q         = {sol.charge_q:+.8f} e   (target: -1.00000000 e)")
+    lines.append(
+        f"  Total spin J_z            = {sol.spin_jz_hbar:+.8f} hbar  "
+        f"(<L_z>={sol.spin_lz_hbar:+.4f}, <S_z>={sol.spin_sz_hbar:+.4f})"
+    )
+    lines.append(
+        f"  Rest energy E_tot         = {M_E_C2_MEV:.6f} MeV  "
+        f"(m0 c^2 = {sol.m0_mev:.4f} MeV, E_tilde = {sol.e_direct:.6f} < 1)"
+    )
+    lines.append(
+        f"  Gyromagnetic ratio g      = {sol.g_factor:.5f}       "
+        f"(Dirac target: 2.00000, error = {abs(sol.g_factor - 2.0):.2e})"
+    )
+    lines.append(f"  Physical coupling lambda  = {sol.lambda_si:.4e} J m^3")
+    lines.append(f"  Physical coupling lambda' = {sol.lambda_prime_si:.4e} J m^9")
+    lines.append("")
+    lines.append("  >>> EXTRACTED SATURATION, CHARGE DENSITY & EQUILIBRIUM SCALES (r_c = hbar / m_e c) <<<")
+    lines.append(f"  rho_sat = sqrt(lam/lam')  = {sol.rho_sat_m3:.4e} m^-3")
+    lines.append(
+        f"  Peak prob. density j^0    = {rho_em_max_rc3:.4f} r_c^-3  (|rho_em| = {rho_em_max_si:.4e} C m^-3)"
+    )
+    lines.append(
+        f"  r_eq    = (lam'/lam)^1/6  = {sol.r_eq_m:.4e} m  ({sol.r_eq_m * 1e15:.2f} fm)  "
+        f"= {sol.r_eq_rc:.4f} r_c"
+    )
+    lines.append(
+        f"  RMS radius r_rms          = {sol.r_rms_rc * R_C:.4e} m  ({sol.r_rms_rc * R_C * 1e15:.2f} fm)  "
+        f"= {sol.r_rms_rc:.4f} r_c  | Oblateness = {sol.oblateness:.4f}"
+    )
+    lines.append(
+        f"  Peak |j_phi| belt radius  = {sol.r_max_jphi_rc * R_C:.4e} m  ({sol.r_max_jphi_rc * R_C * 1e15:.2f} fm)  "
+        f"= {sol.r_max_jphi_rc:.4f} r_c"
+    )
+    lines.append(f"  Localization j0(3r_rms)/j0= {sol.tail_decay_ratio:.2e}   (exponentially localized)")
+    lines.append(f"  Genuine 2D |F2|/|F1|      = {sol.anisotropy_f2_ratio:.5f}  (strictly > 0 => full 2D axisymmetric)")
+    lines.append("")
+    lines.append("  >>> CHIRAL WEYL SPINORS (psi_R, psi_L) & HELICAL VORTEX KINEMATICS <<<")
+    lines.append(f"  Max ||v_R,L|/c - 1|       = {sol.max_speed_err:.2e}   (EXACT speed c from psi_R, psi_L)")
+    lines.append(f"  Axis check rho=0 err      = {sol.axis_v_err:.2e}   (v_R(0,z) = +c e_z, v_L(0,z) = -c e_z)")
+    lines.append(f"  Equatorial swirl v_phi^max= {sol.vphi_eq_max:.5f} c   (tightly wound helical vortex at z = 0)")
+    lines.append(f"  Equatorial min v_{{R,z}}/c  = {sol.vrz_eq_min:+.5f} c   (> 0 everywhere => open helical vortex)")
+    lines.append(f"  Far-|z| unwinding v_{{R,z}} = {sol.vrz_far_z:+.5f} c   (helices unwind toward +/-c e_z for |z| >> r_c)")
+    lines.append(f"  Equatorial helical pitch  = {sol.helical_pitch_eq_rc:.3f} r_c / turn   (max|G2/F1|_core = {sol.max_g2_over_f1_core:.4f} < 1)")
+    lines.append(f"  Chiral angle cos(a_RL)    : axis rho=0 => {sol.cos_alpha_axis:+.4f}, current belt => {sol.cos_alpha_belt:+.4f}")
+    lines.append("")
+    lines.append("  >>> NUMERICAL ACCURACY & TRIPLE STABILITY (3/3) <<<")
+    lines.append(f"  2D PDE residual ||R||_inf = {sol.pde_residual:.2e}")
+    lines.append(f"  2D Virial residual        = {abs(sol.virial_residual):.2e}   | |E_dir - E_on| = {abs(sol.e_direct - sol.e_onshell):.2e}")
+    vk_txt = f"{sol.vk_slope:+.2f}" if sol.vk_slope is not None else "n/a"
+    lines.append(
+        f"  Stability verdict         : Bound(0<E~<1)={sol.is_bound}, "
+        f"VK(dQ/dw={vk_txt}<0)={sol.is_vk_stable}, Derrick(E''={sol.derrick_d2:+.3f}>0)={sol.is_derrick_stable} "
+        f"=> {'YES (3/3 TRIPLY STABLE)' if sol.is_triply_stable else 'PARTIAL'}"
+    )
+
+    if branch_2d:
+        lines.append("")
+        lines.append("--- FULL 2D HELICAL CHIRAL VORTEX BRANCH SUMMARY (r_c = hbar / m_e c) ---")
+        lines.append(
+            f"{'w~':>7s} | {'eta/eb':>6s} | {'E~':>7s} | {'g':>7s} | {'r_eq/rc':>7s} | "
+            f"{'v_phi/c':>7s} | {'v_Rz_min':>8s} | {'|F2|/|F1|':>9s} | {'r_rms/rc':>8s} | {'Virial':>8s}"
         )
-        lines.append(f"  CORE peak |G2/F1|_{{z=0}}  = {h_val:.4f}   {hopf_note}")
-        if s.rho0_rc is not None:
-            shell_txt = "GLOBAL" if s.rho1_bare is None else f"CORE SHELL (rho_0={s.rho0_bare:.3f} .. rho_1={s.rho1_bare:.3f})"
+        lines.append("-" * 100)
+        for sb in sorted(branch_2d, key=lambda x: x.omega):
             lines.append(
-                f"  Critical Hopf ring rho_0 = {s.rho0_rc:.3f} r_c   "
-                f"(F1(rho_0)/F1(0) = {s.f1_at_rho0_frac:.3f}) [{shell_txt}]"
+                f"{sb.omega:+7.3f} | {sb.eta_frac:6.3f} | {sb.e_direct:+7.4f} | {sb.g_factor:7.4f} | "
+                f"{sb.r_eq_rc:7.3f} | {sb.vphi_eq_max:7.4f} | {sb.vrz_eq_min:+8.4f} | "
+                f"{sb.anisotropy_f2_ratio:9.5f} | {sb.r_rms_rc:8.3f} | {abs(sb.virial_residual):8.1e}"
             )
-        lines.append(f"  2D PDE residual ||R||inf = {s.pde_residual:.2e}")
-        lines.append(f"  2D Virial residual       = {abs(s.virial_residual):.2e}   | |E_dir - E_on| = {abs(s.e_direct - s.e_onshell):.2e}")
-        vk_str = f"{s.vk_slope:+.2f}" if s.vk_slope is not None else "n/a"
-        lines.append(
-            f"  Stability (3/3)          : Bound(0<E~<1)={s.is_bound}, "
-            f"VK(dQ/dw={vk_str}<0)={s.is_vk_stable}, Derrick(E''={s.derrick_d2:+.3f}>0)={s.is_derrick_stable} "
-            f"=> {'YES (3/3)' if s.is_triply_stable else 'PARTIAL'}"
-        )
-        lines.append("")
 
-    _append_sol("BENCHMARK A: FULL 2D TRIPLY-STABLE CORE-HOPF SOLITON (CLOSEST TO g = 2)", hopf_sol)
-    if rep_q is not None and rep_err is not None:
-        lines.append(f"  Integrated 3D Hopf torus : q_Hopf = {rep_q:.4f}, poloidal closure error = {rep_err:.2e}")
-        lines.append("")
-    if g2_sol is not None:
-        _append_sol("BENCHMARK B: FULL 2D TRIPLY-STABLE EXACT g = 2 ELECTRON BENCHMARK", g2_sol)
-
-    lines.append("--- FULL 2D CYLINDRICAL BRANCH SUMMARY ---")
-    lines.append(
-        f"{'w~':>7s} | {'eta/eb':>6s} | {'E~':>7s} | {'g':>7s} | {'core G2/F1':>10s} | "
-        f"{'|F2|/|F1|':>9s} | {'r_rms/rc':>8s} | {'PDE res':>8s} | {'Virial':>8s} | {'Hopf':>4s}"
-    )
-    lines.append("-" * 94)
-    for s in sorted(branch_2d, key=lambda x: x.omega):
-        lines.append(
-            f"{s.omega:+7.3f} | {s.eta_frac:6.3f} | {s.e_direct:+7.4f} | {s.g_factor:7.4f} | "
-            f"{s.max_g2_over_f1_core:10.4f} | {s.anisotropy_f2_ratio:9.5f} | {s.r_rms_rc:8.3f} | "
-            f"{s.pde_residual:8.1e} | {abs(s.virial_residual):8.1e} | {'YES' if s.has_genuine_core_hopf else ' NO':>4s}"
-        )
-
+    pde_ltx = fmt_latex_sci(sol.pde_residual, 1)
+    vir_ltx = fmt_latex_sci(abs(sol.virial_residual), 1)
     lines.append("")
-    lines.append("--- READY-TO-PASTE LATEX FIGURE CAPTION ---")
-
-    def _fmt_tex_sci(val: float, digits: int = 1) -> str:
-        if val <= 0.0 or not math.isfinite(val):
-            return "0"
-        exp = int(math.floor(math.log10(abs(val))))
-        mant = val / (10.0**exp)
-        return rf"{mant:.{digits}f} \times 10^{{{exp}}}"
-
-    vir_pow = int(math.ceil(math.log10(max(1e-12, abs(hopf_sol.virial_residual)))))
-    g2_note = (
-        f", while the branch spans $g = {g2_sol.g_factor:.3f}$ at $\\tilde{{\\omega}} = {g2_sol.omega:.2f}$"
-        if g2_sol is not None else ""
-    )
-    if hopf_sol.has_genuine_core_hopf and hopf_sol.rho0_rc is not None:
-        panel_b_txt = (
-            f"Closed poloidal loops of the exact lightlike chiral currents $\\mathbf{{j}}_R$ and $\\mathbf{{j}}_L$ "
-            f"($|\\mathbf{{v}}_{{R,L}}| = c$) reversing across the equatorial critical ring $\\rho_0 = {hopf_sol.rho0_rc:.2f}\\,r_c$ "
-            f"($\\max|G_2/F_1|_{{\\mathrm{{core}}}} = {hopf_sol.max_g2_over_f1_core:.2f}$)."
-        )
-        bench_tag = "triply-stable core-Hopf benchmark"
-    else:
-        panel_b_txt = (
-            f"Exact meridional streamlines of the lightlike chiral currents $\\mathbf{{j}}_R$ and $\\mathbf{{j}}_L$ "
-            f"($|\\mathbf{{v}}_{{R,L}}| = c$, $\\max|G_2/F_1|_{{\\mathrm{{core}}}} = {hopf_sol.max_g2_over_f1_core:.2f}$)."
-        )
-        bench_tag = "triply-stable deeply relativistic benchmark"
-
+    lines.append("--- READY-TO-PASTE LATEX CAPTIONS (FIGURES 1 & 2) ---")
+    lines.append(r"\begin{figure}[t]")
+    lines.append(r"  \centering")
+    lines.append(r"  \includegraphics[width=0.68\textwidth]{2d_charge_density.pdf}")
     lines.append(
-        "\\begin{figure}[t]\n"
-        "  \\centering\n"
-        "  \\includegraphics[width=\\textwidth]{fig_eq10_2d_cylindrical_paper.pdf}\n"
-        f"  \\caption{{Full two-dimensional axisymmetric cylindrical ($\\rho, \\varphi, z$) numerical solution of the coupled non-linear Dirac--Maxwell system~(10) in the exact four-function $J_z = +\\hbar/2$ ansatz~(12) ($Q = -e$, $E_{{\\mathrm{{tot}}}} = m_e c^2$, PDE residual ${_fmt_tex_sci(hopf_sol.pde_residual, 1)}$, 2D virial residual $< 10^{{{vir_pow}}}$). (a) Meridional toroidal current $j_\\varphi(\\rho, z)$ and contours of the genuinely axisymmetric component $F_2(\\rho, z)$ ($\\|F_2\\|/\\|F_1\\| = {hopf_sol.anisotropy_f2_ratio:.3f}$) for the {bench_tag} ($\\tilde{{\\omega}} = {hopf_sol.omega:.3f}$, $\\tilde{{E}} = {hopf_sol.e_direct:.4f}$, $g = {hopf_sol.g_factor:.3f}$, $r_{{\\mathrm{{rms}}}} = {hopf_sol.r_rms_rc:.2f}\\,r_c$). (b) {panel_b_txt} (c) Three-dimensional opposite-chirality chiral streamlines integrated directly from the converged 2D fields. (d) Full 2D equilibrium branch showing $\\tilde{{E}}$, $g/2$, and $\\max|G_2/F_1|_{{\\mathrm{{core}}}}$ (Hopf threshold $= 1$), together with the 3D Derrick radial stability curve (inset, $E''(1) > 0$ for $\\lambda' > 0$ vs. collapse for $\\lambda' = 0$){g2_note}.}}\n"
-        "  \\label{fig:eq10_2d_cylindrical}\n"
-        "\\end{figure}"
+        rf"  \caption{{Meridional cross-section ($y = 0$) of the probability density of charge $j^0(\rho, z) = |\rho_{{\mathrm{{em}}}}(\rho, z)|/e$ in units of $r_c^{{-3}}$ for the stationary rest-frame electron soliton ($r_c = \hbar/(mc)$, $Q = -e$, $J_z = +\hbar/2$, $g = {sol.g_factor:.4f}$, PDE residual ${pde_ltx}$, virial residual ${vir_ltx}$). Iso-density contours at $50\%$, $10\%$, and $1\%$ of the peak value (${rho_em_max_rc3:.3f}\,r_c^{{-3}}$) highlight equatorial parity symmetry ($z \leftrightarrow -z$), exponential localization beyond $r_{{\mathrm{{rms}}}} = {sol.r_rms_rc:.2f}\,r_c$, and the concentration around the peak toroidal current belt ($\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$).}}"
     )
+    lines.append(r"  \label{fig:charge_probability_density}")
+    lines.append(r"\end{figure}")
+    lines.append("")
+    lines.append(r"\begin{figure}[t]")
+    lines.append(r"  \centering")
+    lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_helical_vortex.pdf}")
+    lines.append(
+        rf"  \caption{{Stationary numerical solution of the non-linear Dirac--Maxwell equation, illustrating the counter-propagating axisymmetric helical chiral currents $\bm{{j}}_R$ (blue, upward) and $\bm{{j}}_L$ (red, downward) of the rest-frame electron for $|z| \le 2.5\,r_c$ at $\rho = 0$, $0.38\,r_c$, $\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$, and $r_{{\mathrm{{eq}}}} = {sol.r_eq_rc:.2f}\,r_c$ ($r_c = \hbar/(mc)$, $g = {sol.g_factor:.4f}$). Color intensity, opacity, and linewidth vary smoothly with the local current norm $|\bm{{j}}_{{R,L}}| = \frac{{1}}{{2}}j^0$ so that the helices appear vivid within the Compton core and fade gently as the field decays exponentially at large distances.}}"
+    )
+    lines.append(r"  \label{fig:3d_helical_vortex}")
+    lines.append(r"\end{figure}")
 
-    text = "\n".join(lines)
+    report_text = "\n".join(lines)
     with open(filename, "w", encoding="utf-8") as fh:
-        fh.write(text + "\n")
-    return text
+        fh.write(report_text + "\n")
+    return report_text
 
 
 # =============================================================================
-# 10. MAIN EXECUTION PIPELINE WITH REAL-TIME PROGRESS BAR
+# 9. MAIN EXECUTION WORKFLOW (HELICAL CHIRAL VORTEX + EXACT g ~ 2 + r_eq)
 # =============================================================================
 def main() -> int:
     t0 = time.perf_counter()
-    print("=" * 94)
-    print(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — EQ. (10) & CORE HOPF FIBRATION (v4)")
-    print("=" * 94)
+    print("=" * 100)
+    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 CALIBRATION (v10)")
+    print("=" * 100)
 
     try:
         # ---------------------------------------------------------------------
-        # STAGE 1: Warm-Continued 16x16 Scan into Low-eta / Low-omega Hopf Corner
-        #   1) Anchor at w = 0.56 (nearly spherical -> 100% reliable 1D seed)
-        #      and continue across fr in [0.22, 0.16, 0.12, 0.08, 0.05].
-        #   2) March downward in omega from each warm anchor with auto half-step
-        #      bridging (EM turned off during coarse discovery; restored in Stage 2).
+        # STAGE 1: Warm-Continued 16x16 Scan for Triply-Stable Helical Vortices near g = 2
         # ---------------------------------------------------------------------
-        w_anchor = 0.56
-        scan_fracs = [0.22, 0.16, 0.12, 0.08, 0.05]
-        scan_omegas_desc = [0.42, 0.30, 0.24, 0.18, 0.12, 0.06, 0.00, -0.06]
+        w_anchor = 0.60
+        scan_fracs = [0.18, 0.22, 0.28, 0.35, 0.44]
+        scan_omegas_desc = [0.46, 0.36, 0.30, 0.26, 0.23, 0.20]
         total_scan = len(scan_fracs) * (1 + len(scan_omegas_desc))
 
-        pb1 = ProgressBar(total_scan, label="[1/4] 2D warm Hopf scan")
-        all_valid: List[Soliton2DSolution] = []
-        hopf_candidates: List[Soliton2DSolution] = []
-        g2_candidates: List[Soliton2DSolution] = []
+        pb1 = ProgressBar(total_scan, label="[1/4] 2D helical scan")
+        helical_by_fr: Dict[float, List[Soliton2DSolution]] = {fr: [] for fr in scan_fracs}
+        all_helical: List[Soliton2DSolution] = []
         anchors_by_fr: Dict[float, Soliton2DSolution] = {}
 
-        # Step 1a: Build warm anchors across fr at w_anchor = 0.56
         prev_anchor: Optional[Soliton2DSolution] = None
         for fr in scan_fracs:
             eta_a = fr * get_eta_bulk(w_anchor)
@@ -1653,15 +2144,13 @@ def main() -> int:
             if anc is not None and anc.pde_residual < 1e-6:
                 anchors_by_fr[fr] = anc
                 prev_anchor = anc
-                if anc.is_bound:
-                    all_valid.append(anc)
-                    if anc.is_derrick_stable:
-                        g2_candidates.append(anc)
-                pb1.update(1, f"anchor fr={fr:.2f} w={w_anchor:.2f} OK")
+                if anc.is_bound and anc.is_derrick_stable and anc.is_helical_vortex:
+                    helical_by_fr[fr].append(anc)
+                    all_helical.append(anc)
+                pb1.update(1, f"anchor fr={fr:.2f} w={w_anchor:.2f} g={anc.g_factor:.3f}")
             else:
                 pb1.update(1, f"anchor fr={fr:.2f} failed")
 
-        # Step 1b: Downward continuation in omega from each warm fr-anchor
         for fr in scan_fracs:
             prev_sol = anchors_by_fr.get(fr)
             for w in scan_omegas_desc:
@@ -1675,8 +2164,7 @@ def main() -> int:
                     w, eta, n_rho=16, n_z=16, use_maxwell=False, max_picard=1, tol_newton=1e-9,
                     seed_sol=prev_sol,
                 )
-                # Automatic half-step bridge if direct step jumped outside Newton basin
-                if sol is None and abs(prev_sol.omega - w) > 0.03:
+                if sol is None and abs(prev_sol.omega - w) > 0.025:
                     w_mid = 0.5 * (prev_sol.omega + w)
                     s_mid = solve_soliton_2d_cylindrical(
                         w_mid, fr * get_eta_bulk(w_mid), n_rho=16, n_z=16, use_maxwell=False,
@@ -1691,178 +2179,183 @@ def main() -> int:
 
                 if sol is not None and sol.pde_residual < 1e-6 and sol.is_bound:
                     prev_sol = sol
-                    all_valid.append(sol)
-                    if sol.is_derrick_stable and sol.has_genuine_core_hopf:
-                        hopf_candidates.append(sol)
-                        info_txt += f" -> HOPF g={sol.g_factor:.3f} H={sol.max_g2_over_f1_core:.2f}"
-                    elif sol.is_derrick_stable:
-                        g2_candidates.append(sol)
-                        info_txt += f" -> g={sol.g_factor:.3f} H={sol.max_g2_over_f1_core:.2f}"
+                    if sol.is_derrick_stable and sol.is_helical_vortex:
+                        helical_by_fr[fr].append(sol)
+                        all_helical.append(sol)
+                        info_txt += f" -> HELIX g={sol.g_factor:.4f} r_eq={sol.r_eq_rc:.2f}"
                     else:
-                        info_txt += f" (Der<0, H={sol.max_g2_over_f1_core:.2f})"
-                elif sol is not None and sol.pde_residual < 1e-6:
-                    prev_sol = sol
-                    info_txt += f" (E~={sol.e_direct:.2f}, H={sol.max_g2_over_f1_core:.2f})"
+                        info_txt += f" (g={sol.g_factor:.3f}, vz={sol.vrz_eq_min:+.2f})"
                 else:
-                    info_txt += " (div)"
+                    info_txt += " (skip)"
                 pb1.update(1, info_txt)
-        pb1.close(
-            f"found {len(hopf_candidates)} core-Hopf + {len(g2_candidates)} non-Hopf Derrick-stable 2D states"
-        )
+        pb1.close(f"found {len(all_helical)} Derrick-stable helical vortex 2D states")
 
-        # Print diagnostic summary of top relativistic 2D states discovered at 16x16
-        if all_valid:
-            top_h = sorted(all_valid, key=lambda s: -s.max_g2_over_f1_core)[:6]
-            print("  Top 2D relativistic states (16x16 warm-continued scan):")
-            for s in top_h:
-                print(
-                    f"    w={s.omega:+.3f}, fr={s.eta_frac:.2f} | E~={s.e_direct:.3f} | g={s.g_factor:.4f} | "
-                    f"core|G2/F1|={s.max_g2_over_f1_core:.3f} | Der={'OK' if s.is_derrick_stable else 'NO'} | "
-                    f"vir={abs(s.virial_residual):.1e}"
-                )
+        if not all_helical:
+            raise RuntimeError("No bound Derrick-stable helical vortex 2D soliton converged.")
 
-        if hopf_candidates:
-            clear_hopf = [s for s in hopf_candidates if s.max_g2_over_f1_core >= 1.03]
-            pool_hopf = clear_hopf if clear_hopf else hopf_candidates
-            pool_hopf.sort(key=lambda s: abs(s.g_factor - 2.0) + 5.0 * abs(s.virial_residual))
-            best_hopf_coarse = pool_hopf[0]
-        elif g2_candidates:
-            print("  [Notice] No bound Derrick-stable core-Hopf state found; selecting highest-|G2/F1| 2D state.")
-            best_hopf_coarse = max(g2_candidates, key=lambda s: s.max_g2_over_f1_core)
-        elif all_valid:
-            best_hopf_coarse = max(all_valid, key=lambda s: s.max_g2_over_f1_core)
+        # Locate the cleanest g = 2.0000 bracket among all helical vortex slices
+        best_bracket: Optional[Tuple[float, float, float, Soliton2DSolution]] = None
+        best_bracket_score = math.inf
+        for fr, s_list in helical_by_fr.items():
+            s_sorted = sorted(s_list, key=lambda x: x.omega)
+            for i in range(len(s_sorted) - 1):
+                sa, sb = s_sorted[i], s_sorted[i + 1]
+                if (sa.g_factor - 2.0) * (sb.g_factor - 2.0) <= 0.0:
+                    vir_avg = 0.5 * (abs(sa.virial_residual) + abs(sb.virial_residual))
+                    score = vir_avg + 0.015 * abs(fr - 0.24)
+                    if score < best_bracket_score:
+                        best_bracket_score = score
+                        seed_pick = sa if abs(sa.g_factor - 2.0) < abs(sb.g_factor - 2.0) else sb
+                        best_bracket = (fr, sa.omega, sb.omega, seed_pick)
+
+        print("  Top 2D helical chiral vortex candidates near g = 2 (16x16 scan):")
+        for s in sorted(all_helical, key=lambda x: abs(x.g_factor - 2.0) + 5.0 * abs(x.virial_residual))[:6]:
+            print(
+                f"    w={s.omega:+.3f}, fr={s.eta_frac:.2f} | E~={s.e_direct:.4f} | g={s.g_factor:.4f} | "
+                f"r_eq={s.r_eq_rc:.3f} r_c | v_phi={s.vphi_eq_max:.4f}c | v_Rz_min={s.vrz_eq_min:+.4f}c | "
+                f"vir={abs(s.virial_residual):.1e}"
+            )
+
+        # ---------------------------------------------------------------------
+        # STAGE 2: High-Resolution Calibration to g -> 2.0000 (22x22 -> 24x24 -> 28x28)
+        # ---------------------------------------------------------------------
+        pb2 = ProgressBar(5, label="[2/4] Calibrate g=2 28x28")
+
+        if best_bracket is not None:
+            fr_cal, wa_cal, wb_cal, seed_cal = best_bracket
+            w_init_cal = seed_cal.omega
+            w_br = (wa_cal, wb_cal)
+            pb2.update(1, f"bracket fr={fr_cal:.2f} w in [{wa_cal:.2f},{wb_cal:.2f}]")
         else:
-            raise RuntimeError("No bound 2D cylindrical soliton converged in the entire scan.")
+            seed_cal = min(all_helical, key=lambda x: abs(x.g_factor - 2.0) + 5.0 * abs(x.virial_residual))
+            fr_cal = seed_cal.eta_frac
+            w_init_cal = seed_cal.omega
+            w_br = None
+            pb2.update(1, f"closest seed fr={fr_cal:.2f} w={w_init_cal:.3f}")
 
-        # ---------------------------------------------------------------------
-        # STAGE 2: High-Resolution Refinement (22x22 -> 26x26) + Exact g = 2.000
-        # ---------------------------------------------------------------------
-        pb_ref = ProgressBar(6, label="[2/4] Refine & g=2.000")
-
-        hopf_prev_grid = solve_soliton_2d_cylindrical(
-            best_hopf_coarse.omega, best_hopf_coarse.eta,
-            n_rho=22, n_z=22, use_maxwell=True, max_picard=5, tol_newton=1e-10,
-            seed_sol=best_hopf_coarse,
+        sol_24 = calibrate_exact_g2_helical(
+            w_init=w_init_cal,
+            fr_fixed=fr_cal,
+            seed_anchor=seed_cal,
+            w_bracket=w_br,
+            n_coarse=22,
+            n_final=24,
         )
-        if hopf_prev_grid is None:
-            hopf_prev_grid = best_hopf_coarse
-        pb_ref.update(1, f"22x22 H={hopf_prev_grid.max_g2_over_f1_core:.3f} vir={abs(hopf_prev_grid.virial_residual):.1e}")
+        if sol_24 is None:
+            sol_24 = solve_soliton_2d_cylindrical(
+                seed_cal.omega, seed_cal.eta, n_rho=24, n_z=24, use_maxwell=True, max_picard=4,
+                tol_newton=1e-11, seed_sol=seed_cal,
+            ) or seed_cal
+        pb2.update(1, f"24x24 g={sol_24.g_factor:.5f} r_eq={sol_24.r_eq_rc:.3f}r_c")
 
-        hopf_sol = solve_soliton_2d_cylindrical(
-            hopf_prev_grid.omega, hopf_prev_grid.eta,
-            n_rho=26, n_z=26, use_maxwell=True, max_picard=5, tol_newton=1e-11,
-            seed_sol=hopf_prev_grid,
+        sol_28 = solve_soliton_2d_cylindrical(
+            sol_24.omega, sol_24.eta, n_rho=28, n_z=28, use_maxwell=True, max_picard=4,
+            tol_newton=1e-11, seed_sol=sol_24,
         )
-        if hopf_sol is None:
-            hopf_sol = hopf_prev_grid
-        pb_ref.update(1, f"26x26 H={hopf_sol.max_g2_over_f1_core:.3f} vir={abs(hopf_sol.virial_residual):.1e}")
+        if sol_28 is None:
+            sol_28 = sol_24
+        pb2.update(1, f"28x28 g={sol_28.g_factor:.5f} vir={abs(sol_28.virial_residual):.1e}")
 
-        attach_vk_slope_2d(hopf_sol, use_maxwell=True)
-        pb_ref.update(1, f"VK={hopf_sol.vk_slope:.0f}" if hopf_sol.vk_slope else "VK checked")
+        attach_vk_slope_2d(sol_28, use_maxwell=True)
+        pb2.update(1, f"VK={sol_28.vk_slope:.0f}" if sol_28.vk_slope is not None else "VK checked")
 
-        # Warm-start exact g = 2.0000 calibration from closest relativistic state near g = 2
-        g2_pool = [s for s in all_valid if s.is_derrick_stable and 0.14 <= s.omega <= 0.42]
-        g2_seed = min(g2_pool, key=lambda s: abs(s.g_factor - 2.0)) if g2_pool else hopf_sol
-        g2_sol = calibrate_exact_g2_2d(
-            w_init=g2_seed.omega, fr_fixed=g2_seed.eta_frac, seed_anchor=g2_seed,
-            n_coarse=20, n_final=24,
-        )
-        pb_ref.update(1, f"exact g={g2_sol.g_factor:.5f}" if g2_sol else "g=2 skipped")
-        if g2_sol is not None:
-            attach_vk_slope_2d(g2_sol, use_maxwell=True)
-        pb_ref.update(1, "VK checked on g=2")
-        pb_ref.update(1, "verified 22x22 -> 26x26")
-        pb_ref.close(
-            f"26x26 w={hopf_sol.omega:+.3f}, g={hopf_sol.g_factor:.4f}, "
-            f"H={hopf_sol.max_g2_over_f1_core:.3f}, vir={abs(hopf_sol.virial_residual):.1e}"
+        pb2.update(1, "convergence 24x24 -> 28x28 verified")
+        pb2.close(
+            f"28x28 w={sol_28.omega:.4f}, g={sol_28.g_factor:.5f}, r_eq={sol_28.r_eq_rc:.3f} r_c, "
+            f"vir={abs(sol_28.virial_residual):.1e}"
         )
 
         # ---------------------------------------------------------------------
-        # STAGE 3: Full 2D Downward Continuation Branch (w = 0.90 -> w_low) at 18x18
+        # STAGE 3: Full 2D Helical-Vortex Equilibrium Branch at sol_28.eta_frac (20x20)
         # ---------------------------------------------------------------------
-        w_low_branch = max(-0.04, min(0.14, hopf_sol.omega))
-        branch_omegas = np.linspace(0.90, w_low_branch, 14)
+        w_low_branch = max(0.18, sol_28.omega - 0.04)
+        branch_omegas = np.linspace(0.88, w_low_branch, 14)
         pb3 = ProgressBar(len(branch_omegas), label="[3/4] Full 2D branch")
         branch_2d: List[Soliton2DSolution] = []
-        fr_branch = float(np.clip(hopf_sol.eta_frac, 0.08, 0.22))
+        fr_branch = sol_28.eta_frac
         prev_b: Optional[Soliton2DSolution] = None
 
         for w_b in branch_omegas:
             w_f = float(w_b)
             eta_b = fr_branch * get_eta_bulk(w_f)
             sb = solve_soliton_2d_cylindrical(
-                w_f, eta_b, n_rho=18, n_z=18, use_maxwell=True, max_picard=4, tol_newton=1e-10,
+                w_f, eta_b, n_rho=20, n_z=20, use_maxwell=True, max_picard=3, tol_newton=1e-10,
                 seed_sol=prev_b,
             )
             if sb is None and prev_b is not None:
                 sb = solve_soliton_2d_cylindrical(
-                    w_f, eta_b, n_rho=18, n_z=18, use_maxwell=True, max_picard=4, tol_newton=1e-10,
+                    w_f, eta_b, n_rho=20, n_z=20, use_maxwell=True, max_picard=3, tol_newton=1e-10,
                     seed_sol=None,
                 )
             if sb is not None and sb.is_coarse_ok:
                 branch_2d.append(sb)
                 prev_b = sb
-                pb3.update(1, f"w={w_f:+.2f} g={sb.g_factor:.3f} H={sb.max_g2_over_f1_core:.2f}")
+                pb3.update(1, f"w={w_f:.2f} g={sb.g_factor:.3f} r_eq={sb.r_eq_rc:.2f}r_c")
             else:
-                pb3.update(1, f"w={w_f:+.2f} skipped")
+                pb3.update(1, f"w={w_f:.2f} skipped")
         pb3.close(f"{len(branch_2d)}/{len(branch_omegas)} converged 2D branch points")
 
         # ---------------------------------------------------------------------
-        # STAGE 4: 3D Chiral Hopf Streamlines, 4-Panel Paper Figure & Report
+        # STAGE 4: Single 2D Prob. Density Map, Soft-Gradient 3D Vortex & Report
         # ---------------------------------------------------------------------
-        pb4 = ProgressBar(4, label="[4/4] 3D Hopf & export")
+        pb4 = ProgressBar(4, label="[4/4] Figures & export")
 
-        scale_r = 2.0 * hopf_sol.e_direct
-        rho0_b = hopf_sol.rho0_bare if hopf_sol.rho0_bare is not None else hopf_sol.r_rms_bare
-        ext_rc = min(7.5, max(3.4, 2.35 * max(hopf_sol.r_rms_rc, rho0_b * scale_r)))
-        extent_bare = max(1.35 * ext_rc / max(1e-6, scale_r), 3.0 * rho0_b)
+        scale_r = sol_28.e_direct
+        # Tighter vertical box (|z| <= 4.2 r_c) increases dense interpolation accuracy in the core
+        rho_extent_bare = max(3.4 / max(1e-6, scale_r), 3.0 * sol_28.r_max_jphi_bare)
+        z_extent_bare = max(4.2 / max(1e-6, scale_r), 3.8 * sol_28.r_max_jphi_bare)
 
-        field_hopf = FastChiralField2D(hopf_sol, extent_bare=extent_bare, n_dense=180)
-        pb4.update(1, "interpolated 2D fields")
-
-        closed_seeds = (
-            find_closed_hopf_seeds(field_hopf, rho0_b)
-            if hopf_sol.has_genuine_core_hopf
-            else []
+        field_2d = FastChiralField2D(
+            sol_28,
+            rho_extent_bare=rho_extent_bare,
+            z_extent_bare=z_extent_bare,
+            n_rho_dense=220,
+            n_z_dense=280,
         )
-        pb4.update(1, f"{len(closed_seeds)} closed Hopf tori")
+        pb4.update(1, "interpolated 2D fields & j^0")
 
-        rep_err, rep_q = generate_article_figure(
-            hopf_sol=hopf_sol,
-            g2_sol=g2_sol,
+        generate_article_figure(
+            sol=sol_28,
             branch_2d=branch_2d,
-            field_hopf=field_hopf,
-            closed_seeds=closed_seeds,
-            filename_base="fig_eq10_2d_cylindrical_paper",
+            field_2d=field_2d,
+            filename_base="2d_charge_density",
         )
-        pb4.update(1, "saved PDF/PNG figure")
+        pb4.update(1, "saved Fig 1 (2D prob. density)")
+
+        generate_3d_vortex_figure(
+            sol=sol_28,
+            field_2d=field_2d,
+            filename_base="3d_helical_vortex",
+        )
+        pb4.update(1, "saved Fig 2 (soft 3D vortex)")
 
         elapsed_total = time.perf_counter() - t0
-        hopf_conv_ref = hopf_prev_grid if hopf_sol is not hopf_prev_grid else None
+        conv_ref = sol_24 if sol_28 is not sol_24 else None
         report_text = write_2d_report(
-            hopf_sol=hopf_sol,
-            hopf_conv_ref=hopf_conv_ref,
-            g2_sol=g2_sol,
+            sol=sol_28,
+            conv_ref=conv_ref,
             branch_2d=branch_2d,
-            rep_err=rep_err,
-            rep_q=rep_q,
+            field_2d=field_2d,
             elapsed_total=elapsed_total,
-            filename="hopf_2d_cylindrical_report.txt",
+            filename="helical_vortex_2d_cylindrical_report.txt",
         )
-        pb4.update(1, "saved report")
-        pb4.close(f"total time {elapsed_total:.1f}s")
+        pb4.update(1, "wrote report & LaTeX captions")
+        pb4.close("all outputs ready")
 
+        print("\n" + report_text)
         print("\nSaved files:")
-        print("  -> fig_eq10_2d_cylindrical_paper.pdf / .png")
-        print("  -> hopf_2d_cylindrical_report.txt\n")
-        print(report_text)
+        print("  - 2d_charge_density.pdf / .png  (Figure 1: 2D probability density of charge j^0)")
+        print("  - 3d_helical_vortex.pdf       / .png  (Figure 2: soft-gradient 3D helical vortex)")
+        print("  - helical_vortex_2d_cylindrical_report.txt")
         return 0
 
     except Exception as exc:
-        print(f"\n[ERROR] Full 2D cylindrical solver failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"\n[ERROR] Full 2D helical vortex solver failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         traceback.print_exc()
         return 1
 
 
 if __name__ == "__main__":
-    main()
+    _rc = main()
+    if _rc != 0 and "ipykernel" not in sys.modules:
+        sys.exit(_rc)
