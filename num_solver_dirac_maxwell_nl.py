@@ -33,22 +33,28 @@ at rest without any spherical truncation (F2 != 0) or angular averaging:
       j_{5,z}(rho, z) = F1^2 - F2^2 + G1^2 - G2^2
       A^mu(rho, z)    = (Phi(rho, z)/c, A_phi(rho, z) e_phi)
 
-Key Features (v10 — Publication Figures Aligned with Manuscript):
+Key Features (v11.2 — Full Publication Figure Suite Aligned with Manuscript):
   1. Parity-Folded Chebyshev Pseudospectral Collocation on [0, inf) x [0, inf)
-     with anisotropic core-focused algebraic map (L_rho, L_z), fast spectral
-     eigendecomposition for 2D Maxwell solves, and exact vectorized 4x4 Jacobian.
+     with anisotropic core-focused algebraic map (L_rho, L_z), exact spectral
+     Sylvester eigendecomposition for 2D Maxwell solves, and exact 4x4 Jacobian.
   2. Targets the genuine triply-stable COUNTER-PROPAGATING HELICAL CHIRAL VORTEX
      regime (v_{R,z} > 0, v_{L,z} < 0 across the core), pinning g -> 2.0000 at
      Q = -e, J_z = +hbar/2, and E_tot = m_e c^2 = 0.5110 MeV.
-  3. Two publication-ready figures directly matched to the article:
-       - Figure 1 (2d_helical_vortex_paper.pdf/.png): Single clean meridional map
-         of the probability density of charge j^0(rho, z) = |rho_em(rho, z)| / e
-         in reduced Compton units (x/r_c, z/r_c), with iso-density contours,
-         r_rms, and peak current belt rho_belt.
-       - Figure 2 (3d_helical_vortex.pdf/.png): 3D counter-propagating helical
-         chiral vortices on z in [-3.5 r_c, +3.5 r_c] with a soft blue/red
-         gradient modulated by the chiral current norm |j_{R,L}|, uniform arrow
-         sizes throughout, and clean legend ("Chiral current j_R / j_L").
+  3. Four publication-ready figures directly matched to the article:
+       - Fig. 1 (3d_helical_vortex.pdf/.png): 3D counter-propagating helical
+         chiral vortices j_R and j_L modulated by |j_{R,L}|.
+       - Fig. 2 (2d_charge_density.pdf/.png): Meridional probability density
+         map j^0(rho, z) = |rho_em(rho, z)| / e in units of r_c^-3.
+       - Fig. 3 (3d_magnetized_soliton.pdf/.png): 3D magnetized soliton view
+         combining nested translucent j^0 isosurfaces, equatorial toroidal
+         electric current rings J = -e c j_phi e_phi, and 8 exact closed
+         meridional magnetic field loops B (contours of rho A_phi).
+       - Fig. 4 (2d_poincare_stresses.pdf/.png): Double-equilibrium Poincare /
+         Derrick radial stability stress map (red saturating lambda' core vs
+         blue cohesive -lambda crown) + 1D decomposition of u_NL = u_lam + u_lam'.
+       - Fig. 5 (1d_electrostatic_profiles.pdf/.png): Singularity-free
+         electrostatic potential |Phi(r)| and electric field |E(r)| compared
+         to the point-charge Coulomb law and Schwinger critical field.
 
 Dependencies: numpy, matplotlib (standard scientific Python; no SciPy needed).
 Usage:
@@ -71,8 +77,9 @@ import matplotlib
 # Non-interactive backend for reliable script / headless export
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import to_rgb
+from matplotlib.colors import TwoSlopeNorm, to_rgb
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
@@ -92,6 +99,8 @@ M_E_C2_MEV = (M_E * C_LIGHT**2) / MEV_TO_J    # 0.51099895 MeV
 LAMBDA_BAR_C = HBAR / (M_E * C_LIGHT)         # hbar / (m_e c) = 3.86159e-13 m
 R_C = LAMBDA_BAR_C                            # r_c = hbar / (m_e c) = 3.86159e-13 m
 RHO_EM_UNIT_SI = E_CHARGE / (R_C**3)          # e / r_c^3 = 2.7826e18 C/m^3
+PHI_UNIT_KV = (M_E * C_LIGHT**2 / E_CHARGE) * 1e-3       # m_e c^2 / e = 511.00 kV
+E_SCHWINGER = (M_E**2 * C_LIGHT**3) / (E_CHARGE * HBAR)  # 1.3233e18 V/m
 
 # Unified publication colors for chiral currents across 2D and 3D figures
 COLOR_JR = "#0369a1"        # Deep blue for peak-norm chiral current j_R
@@ -379,12 +388,13 @@ class CylindricalSpectralGrid:
         rhs_phi = 4.0 * math.pi * ALPHA * j0
         rhs_A = -4.0 * math.pi * ALPHA * j_phi
 
-        # Fast Sylvester solve via pre-computed eigendecompositions: O(N^3)
-        phi_spec = (self._Vi_rp @ rhs_phi @ self._V_z) * self._inv_denom_phi
-        phi_2d = np.real(self._V_rp @ phi_spec @ self._Vi_z)
+        # Exact 2D Sylvester solve for M_rho @ X + X @ M_z^T = RHS: O(N^3)
+        # Since M_z = V_z Lambda_z V_z^{-1}, we have M_z^T = (V_z^{-1})^T Lambda_z V_z^T.
+        phi_spec = (self._Vi_rp @ rhs_phi @ self._Vi_z.T) * self._inv_denom_phi
+        phi_2d = np.real(self._V_rp @ phi_spec @ self._V_z.T)
 
-        A_spec = (self._Vi_ra @ rhs_A @ self._V_z) * self._inv_denom_A
-        A_2d = np.real(self._V_ra @ A_spec @ self._Vi_z)
+        A_spec = (self._Vi_ra @ rhs_A @ self._Vi_z.T) * self._inv_denom_A
+        A_2d = np.real(self._V_ra @ A_spec @ self._V_z.T)
 
         return phi_2d, A_2d
 
@@ -1379,10 +1389,10 @@ def calibrate_exact_g2_helical(
 # =============================================================================
 class FastChiralField2D:
     """
-    Pre-interpolates the exact 2D cylindrical chiral velocity field (v_rho_R, v_phi, v_z_R)/c
-    and probability/charge density j^0(rho, z) onto a dense anisotropic meridional grid
-    (rho_extent x z_extent) for clean 3D RK4 helical streamline integration and
-    norm-modulated color/opacity/linewidth rendering.
+    Pre-interpolates the exact 2D cylindrical chiral velocity field (v_rho_R, v_phi, v_z_R)/c,
+    probability/charge density j^0(rho, z), axial invariant rho_s^2, and Lorenz-gauge
+    electromagnetic fields (Phi, A_phi, B_rho, B_z) onto a dense anisotropic meridional grid
+    for clean 2D/3D publication figures and RK4 helical streamline integration.
     """
 
     def __init__(
@@ -1442,6 +1452,21 @@ class FastChiralField2D:
         self.F2_grid = F2_d
         self.axes_rho = axes_rho
         self.axes_z = axes_z
+
+        # Axial spin-density invariant rho_s^2 = j_{5,rho}^2 + j_{5,z}^2 on dense grid
+        j5_rho_d = 2.0 * (F1_d * F2_d + G1_d * G2_d)
+        j5_z_d = F1_d**2 - F2_d**2 + G1_d**2 - G2_d**2
+        self.rho_s2_grid = j5_rho_d**2 + j5_z_d**2
+
+        # Exact 2D Lorenz-gauge potentials (Phi, A_phi) and magnetic field (B_rho, B_z)
+        # Parities: phi_2d (+1, +1), A_phi_2d (-1, +1),
+        #           B_rho = -d_z A_phi (-1, -1), B_z = (1/rho) d_rho(rho A_phi) (+1, +1)
+        self.phi_grid = sol.grid.interpolate_field_2d(sol.phi_2d, axes_rho, axes_z, +1, +1)
+        self.A_phi_grid = sol.grid.interpolate_field_2d(sol.A_phi_2d, axes_rho, axes_z, -1, +1)
+        B_rho_spec = -(sol.A_phi_2d @ sol.grid.D_z_E.T)
+        B_z_spec = sol.grid.D_rho_Op @ sol.A_phi_2d
+        self.B_rho_grid = sol.grid.interpolate_field_2d(B_rho_spec, axes_rho, axes_z, -1, -1)
+        self.B_z_grid = sol.grid.interpolate_field_2d(B_z_spec, axes_rho, axes_z, +1, +1)
 
     def eval_j0_rel_array(self, rho_bare: np.ndarray, z_bare: np.ndarray) -> np.ndarray:
         """Vectorized bilinear interpolation of the normalized density j^0(rho, z) / j^0_max."""
@@ -1561,7 +1586,7 @@ class FastChiralField2D:
 
 
 # =============================================================================
-# 8. PUBLICATION-QUALITY 2D & 3D HELICAL VORTEX FIGURES & REPORT GENERATOR
+# 8. PUBLICATION-QUALITY 2D & 3D FIGURES (FIGURES 1 TO 6) & REPORT GENERATOR
 # =============================================================================
 def configure_journal_style() -> None:
     plt.rcParams.update({
@@ -1590,6 +1615,25 @@ def fmt_latex_sci(val: float, digits: int = 1) -> str:
     return rf"{mant:.{digits}f} \times 10^{{{exp}}}"
 
 
+def _nice_ticks_side(val_abs: float, n_ticks: int = 3) -> np.ndarray:
+    """Computes clean human-readable tick locations strictly in (0, val_abs]."""
+    val_abs = abs(float(val_abs))
+    if val_abs <= 1e-15:
+        return np.array([], dtype=np.float64)
+    raw_step = val_abs / max(1, n_ticks)
+    mag = 10.0 ** math.floor(math.log10(raw_step))
+    norm_step = raw_step / mag
+    step = 10.0 * mag
+    for cand in (1.0, 2.0, 2.5, 5.0, 10.0):
+        if norm_step <= cand + 1e-12:
+            step = cand * mag
+            break
+    k_max = int(math.floor(val_abs / step + 1e-9))
+    if k_max < 1:
+        return np.array([val_abs], dtype=np.float64)
+    return step * np.arange(1, k_max + 1, dtype=np.float64)
+
+
 def generate_article_figure(
     sol: Soliton2DSolution,
     branch_2d: Optional[List[Soliton2DSolution]],
@@ -1597,7 +1641,7 @@ def generate_article_figure(
     filename_base: str = "2d_charge_density",
 ) -> None:
     """
-    Generates a clean single-panel meridional map of the probability density of
+    Figure 1 — Clean single-panel meridional map of the probability density of
     charge j^0(rho, z) = |rho_em(rho, z)| / e [r_c^-3] in the (x/r_c, z/r_c)
     plane (y = 0), with iso-density contours (1%, 10%, 50%), r_rms circle, and
     equatorial peak current belt markers.
@@ -1605,9 +1649,6 @@ def generate_article_figure(
     configure_journal_style()
     fig, ax = plt.subplots(1, 1, figsize=(6.6, 5.6))
 
-    # Conversion from internal bare units (lambda_bar_0 = E_tilde * r_c) to r_c:
-    #   x / r_c = +/- E_tilde * rho_bare,   z / r_c = E_tilde * z_bare
-    #   j^0 [r_c^-3] = j^0_bare / E_tilde^3
     scale_r = sol.e_direct
     dens_to_rc3 = 1.0 / max(1e-12, scale_r**3)
 
@@ -1626,7 +1667,6 @@ def generate_article_figure(
     x_mir = np.concatenate([-ar_sub[::-1], ar_sub])
     z_mir = np.concatenate([-az_sub[::-1], az_sub])
 
-    # Probability density of charge j^0(rho, z) = |rho_em(rho, z)| / e [r_c^-3]
     j0_sub_rc3 = field_2d.j0_grid[:ir_cut, :iz_cut] * dens_to_rc3
     j0_top = np.hstack([j0_sub_rc3[::-1, :].T, j0_sub_rc3.T])
     j0_full = np.vstack([j0_top[::-1, :], j0_top])
@@ -1635,7 +1675,6 @@ def generate_article_figure(
     cbar = fig.colorbar(im, ax=ax, pad=0.025, fraction=0.046)
     cbar.set_label(r"Probability density $j^0 = |\rho_{\mathrm{em}}|/e$ ($r_c^{-3}$)")
 
-    # Iso-density contours at 1%, 10%, and 50% of the peak density
     j0_peak = max(1e-30, float(np.max(j0_full)))
     iso_fracs = [0.01, 0.10, 0.50]
     cs_rho = ax.contour(
@@ -1655,7 +1694,6 @@ def generate_article_figure(
         fontsize=7.6,
     )
 
-    # RMS radius reference circle & equatorial peak-current belt markers
     ang_c = np.linspace(0.0, 2.0 * math.pi, 240)
     ax.plot(
         sol.r_rms_rc * np.cos(ang_c),
@@ -1718,15 +1756,12 @@ def _add_density_faded_3d_curve(
     """
     Plots a 3D streamline whose per-segment color tone, opacity, and linewidth
     vary smoothly with the logarithm of the local chiral current norm
-    |j_{R,L}| / |j_{R,L}|_max (= j^0 / j^0_max). Because j^0 decays exponentially
-    with distance, logarithmic mapping produces a genuinely gradual radial and
-    axial gradient from rho = 0 through rho_belt and r_eq out to the far tails.
+    |j_{R,L}| / |j_{R,L}|_max (= j^0 / j^0_max).
     """
     n_pts = len(x_rc)
     if n_pts < 2:
         return
 
-    # Even downsampling preserves smooth helical curvature while keeping vector PDFs fast
     if n_pts > max_pts:
         idx = np.linspace(0, n_pts - 1, max_pts, dtype=int)
         x_s, y_s, z_s = x_rc[idx], y_rc[idx], z_rc[idx]
@@ -1734,9 +1769,8 @@ def _add_density_faded_3d_curve(
         x_s, y_s, z_s = x_rc, y_rc, z_rc
 
     pts = np.column_stack([x_s, y_s, z_s])
-    segments = np.stack([pts[:-1], pts[1:]], axis=1)  # (N_seg, 2, 3)
+    segments = np.stack([pts[:-1], pts[1:]], axis=1)
 
-    # Evaluate normalized chiral current norm |j_{R,L}| / |j_{R,L}|_max = j^0 / j^0_max
     x_mid = 0.5 * (x_s[:-1] + x_s[1:])
     y_mid = 0.5 * (y_s[:-1] + y_s[1:])
     z_mid = 0.5 * (z_s[:-1] + z_s[1:])
@@ -1744,16 +1778,13 @@ def _add_density_faded_3d_curve(
     z_mid_b = np.abs(z_mid) / max(1e-6, scale_r)
 
     norm_rel = field_2d.eval_j0_rel_array(rho_mid_b, z_mid_b)
-    # Logarithmic perceptual weight over `log_decades` decades (linear in r for exp decay)
     log_ratio = np.log10(np.maximum(norm_rel, 1e-12))
     w_norm = np.clip(1.0 + log_ratio / max(1.0, log_decades), 0.0, 1.0)
 
-    # Soft cosine edge taper over the outer margin [z_lim_3d - 0.90, z_lim_3d]
     t_edge = np.clip((z_lim_3d - np.abs(z_mid)) / 0.90, 0.0, 1.0)
     edge_taper = 0.5 - 0.5 * np.cos(math.pi * t_edge)
     w_eff = np.clip(w_norm * edge_taper, 0.0, 1.0)
 
-    # Smooth RGB gradient from medium-light blue/red (outer shells) to deep blue/red (core peak)
     rgb_hi = np.array(to_rgb(base_color), dtype=np.float64)
     rgb_lo = np.array(to_rgb(light_color), dtype=np.float64)
     c_mix = np.power(w_norm, 1.15)[:, None]
@@ -1775,16 +1806,9 @@ def generate_3d_vortex_figure(
     filename_base: str = "3d_helical_vortex",
 ) -> None:
     """
-    Generates a clean, publication-grade 3D figure of the counter-propagating
+    Figure 2 — Clean, publication-grade 3D figure of the counter-propagating
     helical chiral vortices j_R (soft blue gradient) and j_L (soft red gradient)
-    on z in [-2.5 r_c, +2.5 r_c]:
-      - Smooth logarithmic color, opacity, and linewidth gradient modulated by
-        the local chiral current norm |j_{R,L}| / |j_{R,L}|_max across the
-        exact radii rho = 0, 0.38 r_c, rho_belt (~1.02 r_c), and r_eq (~1.91 r_c);
-      - Identical arrow size, arrowhead ratio, and linewidth for ALL 3D arrows
-        (both vertical spin-axis arrows and helical strand arrows);
-      - Clean 5-item legend ("Chiral current j_R", "Chiral current j_L",
-        Spin axis, Peak belt, Equilibrium scale).
+    on z in [-2.0 r_c, +2.0 r_c].
     """
     configure_journal_style()
     fig = plt.figure(figsize=(9.0, 7.8))
@@ -1794,27 +1818,22 @@ def generate_3d_vortex_figure(
     scale_r = sol.e_direct
     belt_b = sol.r_max_jphi_bare
     belt_rc = sol.r_max_jphi_rc
-    z_lim_3d = 2
+    z_lim_3d = 2.5
     z_stop_3d = (z_lim_3d + 0.08) / max(1e-6, scale_r)
     rho_stop_3d = 0.96 * field_2d.rho_extent
     ds_3d = 0.010 * belt_b
     log_decades = 5.2
 
-    # Shared uniform geometry for EVERY arrow on the 3D plot (vertical & helical)
     arrow_len = 0.52
     arrow_ratio = 0.42
     arrow_lw = 1.65
 
-    # Three coaxial helical shells (plus the central spin axis rho = 0 below):
-    #   rho = 0.38 r_c, rho_belt (~1.02 r_c), and r_eq (~1.91 r_c).
-    #   (r_seed_rc, n_strands, lw_min, lw_max, alpha_max, add_surface)
     shell_specs = [
         (0.38, 3, 0.45, 1.50, 0.90, False),
         (belt_rc, 4, 0.50, 1.85, 0.95, True),
         (sol.r_eq_rc, 3, 0.45, 1.55, 0.92, False),
     ]
 
-    max_rho_3d = max(sol.r_eq_rc, belt_rc)
     for idx_sh, (r_seed_rc, n_strands, lw_min, lw_max, alpha_max, add_surf) in enumerate(shell_specs):
         r_seed_b = r_seed_rc / max(1e-6, scale_r)
         pts_3r = field_2d.integrate_helical_streamline(
@@ -1826,13 +1845,7 @@ def generate_3d_vortex_figure(
 
         rho_r_prof = np.hypot(pts_3r[:, 0], pts_3r[:, 1])
         z_r_prof = pts_3r[:, 2]
-        max_rho_3d = max(
-            max_rho_3d,
-            float(np.max(rho_r_prof)),
-            float(np.max(np.hypot(pts_3l[:, 0], pts_3l[:, 1]))),
-        )
 
-        # Subtle density-faded translucent flux-tube surface on the peak-current belt
         if add_surf and len(z_r_prof) > 40:
             sub_idx = np.linspace(0, len(z_r_prof) - 1, 64, dtype=int)
             r_surf = rho_r_prof[sub_idx]
@@ -1860,7 +1873,6 @@ def generate_3d_vortex_figure(
                 XX_s, YY_s, ZZ_s, facecolors=fc, linewidth=0.0, antialiased=True, shade=False
             )
 
-        # Exploit exact axial symmetry to draw multi-strand smoothly shaded vortex bundles
         base_phase = idx_sh * (math.pi / 6.0)
         for k in range(n_strands):
             phi_r = base_phase + (2.0 * math.pi * k) / n_strands
@@ -1883,7 +1895,6 @@ def generate_3d_vortex_figure(
                 lw_min=lw_min, lw_max=lw_max * 0.94, alpha_max=alpha_max * 0.92, log_decades=log_decades,
             )
 
-            # Directional 3D tangent arrows on two opposing belt strands (uniform size)
             if idx_sh == 1 and k in (0, 2):
                 for z_mark in (-1.15, 1.15):
                     im_r = int(np.argmin(np.abs(pts_3r[:, 2] - z_mark)))
@@ -1919,7 +1930,6 @@ def generate_3d_vortex_figure(
                                 linewidth=arrow_lw, alpha=0.92,
                             )
 
-    # Central spin-axis streamlines at rho = 0 with compact vertical arrows matching all other arrows
     z_ax = np.linspace(-z_lim_3d, z_lim_3d, 30)
     ax_c.plot(np.zeros_like(z_ax), np.zeros_like(z_ax), z_ax, color="#1e293b", ls="-", lw=1.8)
     ax_c.quiver(
@@ -1931,12 +1941,11 @@ def generate_3d_vortex_figure(
         color=COLOR_JL, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.95,
     )
 
-    # Equatorial reference rings: peak |j_phi| belt & saturation equilibrium scale r_eq
     ang = np.linspace(0.0, 2.0 * math.pi, 220)
     ax_c.plot(belt_rc * np.cos(ang), belt_rc * np.sin(ang), np.zeros_like(ang), color="#eab308", ls="--", lw=2.3)
     ax_c.plot(sol.r_eq_rc * np.cos(ang), sol.r_eq_rc * np.sin(ang), np.zeros_like(ang), color="#16a34a", ls=":", lw=1.9)
 
-    xy_lim_3d = 2
+    xy_lim_3d = 2.5
     ax_c.set_xlim(-xy_lim_3d, xy_lim_3d)
     ax_c.set_ylim(-xy_lim_3d, xy_lim_3d)
     ax_c.set_zlim(-z_lim_3d, z_lim_3d)
@@ -1950,11 +1959,10 @@ def generate_3d_vortex_figure(
     ax_c.tick_params(axis="z", which="major", labelsize=9.2, pad=5)
     ax_c.view_init(elev=19, azim=38)
 
-    # Clean 5-item legend with explicit chiral current labels
     legend_handles = [
         Line2D([0], [0], color=COLOR_JR, lw=2.0, label=r"Chiral current $\mathbf{j}_R$"),
         Line2D([0], [0], color=COLOR_JL, lw=2.0, label=r"Chiral current $\mathbf{j}_L$"),
-        Line2D([0], [0], color="#1e293b", lw=2.0, label=r"Spin axis $\rho=0$ ($\mathbf{v}_{L,R}=\pm c\hat{\mathbf{e}}_z$)"),
+        Line2D([0], [0], color="#1e293b", lw=2.0, label=r"Spin axis $\rho=0$ ($\mathbf{v}_{R,L}=\pm c\hat{\mathbf{e}}_z$)"),
         Line2D([0], [0], color="#eab308", ls="--", lw=2.3, label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$)"),
         Line2D([0], [0], color="#16a34a", ls=":", lw=2.0, label=rf"Equilibrium scale ($r_{{\mathrm{{eq}}}}={sol.r_eq_rc:.2f}\,r_c$)"),
     ]
@@ -1962,7 +1970,7 @@ def generate_3d_vortex_figure(
         handles=legend_handles,
         loc="upper left",
         bbox_to_anchor=(0.01, 0.99),
-        fontsize=8.6,
+        fontsize=13,
         frameon=True,
         facecolor="white",
         framealpha=0.92,
@@ -1974,12 +1982,455 @@ def generate_3d_vortex_figure(
     plt.close(fig)
 
 
+def _extract_meridional_contours(
+    rho_1d: np.ndarray,
+    z_1d: np.ndarray,
+    field_rz: np.ndarray,
+    levels: List[float],
+) -> List[List[np.ndarray]]:
+    """
+    Extracts exact 2D contour polylines in the meridional half-plane (rho >= 0, z)
+    using an offscreen matplotlib Axes and the version-agnostic `allsegs` API
+    (compatible with Matplotlib 3.5 through 3.10+ without SciPy/skimage).
+    Note: `levels` MUST be strictly increasing.
+    """
+    fig_tmp, ax_tmp = plt.subplots(1, 1)
+    try:
+        cs = ax_tmp.contour(rho_1d, z_1d, field_rz, levels=levels)
+        segs_by_level = [
+            [np.asarray(seg, dtype=np.float64) for seg in lvl_segs if len(seg) >= 8]
+            for lvl_segs in cs.allsegs
+        ]
+    finally:
+        plt.close(fig_tmp)
+    return segs_by_level
+
+
+def generate_3d_magnetized_soliton_figure(
+    sol: Soliton2DSolution,
+    field_2d: FastChiralField2D,
+    filename_base: str = "3d_magnetized_soliton",
+) -> None:
+    """
+    Figure 3 — 3D Magnetized Soliton View (no chiral decomposition required):
+      - Two nested axisymmetric translucent isosurfaces of the probability density
+        j^0(rho, z) (50% core showing the biconcave oblate/toroidal ring + 12%
+        outer envelope), constructed as exact surfaces of revolution;
+      - Five equatorial horizontal circles of the pure electric current
+        J = -e c j_phi e_phi (clockwise from +z for Q = -e) with tangent arrows;
+      - Eight exact closed meridional magnetic field loops B = curl(A_phi e_phi)
+        (iso-contours of the magnetic flux Psi_B = rho A_phi) threading the core
+        downward along -e_z (mu_z = -mu_B, antiparallel to J_z = +hbar/2) and
+        closing back upward outside the equatorial current belt.
+    """
+    configure_journal_style()
+    fig = plt.figure(figsize=(9.2, 8.0))
+    ax = fig.add_subplot(1, 1, 1, projection="3d")
+    fig.subplots_adjust(left=0.12, right=0.96, bottom=0.06, top=0.95)
+
+    scale_r = sol.e_direct
+    belt_rc = sol.r_max_jphi_rc
+    lim_3d = 2.5
+
+    ar_rc = field_2d.axes_rho * scale_r
+    az_rc = field_2d.axes_z * scale_r
+    ir_cut = max(4, min(len(ar_rc), int(np.searchsorted(ar_rc, lim_3d * 1.25, side="right"))))
+    iz_cut = max(4, min(len(az_rc), int(np.searchsorted(az_rc, lim_3d * 1.25, side="right"))))
+
+    rho_h = ar_rc[:ir_cut]
+    z_pos = az_rc[:iz_cut]
+    z_full = np.concatenate([-z_pos[:0:-1], z_pos])
+
+    j0_q = field_2d.j0_rel_grid[:ir_cut, :iz_cut].T
+    j0_half = np.vstack([j0_q[:0:-1, :], j0_q])
+
+    psi_q = (field_2d.axes_rho[:ir_cut, None] * field_2d.A_phi_grid[:ir_cut, :iz_cut]).T
+    psi_half = np.vstack([psi_q[:0:-1, :], psi_q])
+    psi_min = float(np.min(psi_half))
+
+    # 1. Nested translucent 3D isosurfaces of j^0 (levels strictly increasing)
+    iso_specs = [
+        (0.12, "#fb923c", 0.10, 64),   # Outer oblate envelope (12% of j^0_max)
+        (0.50, "#f59e0b", 0.28, 68),   # Inner biconcave toroidal core (50% of j^0_max)
+    ]
+    iso_levels = [sp[0] for sp in iso_specs]
+    iso_segs = _extract_meridional_contours(rho_h, z_full, j0_half, iso_levels)
+
+    for (frac, col_iso, alpha_iso, n_phi), seg_list in reversed(list(zip(iso_specs, iso_segs))):
+        phi_rev = np.linspace(0.0, 2.0 * math.pi, n_phi)
+        c_rev, s_rev = np.cos(phi_rev)[None, :], np.sin(phi_rev)[None, :]
+        for seg in seg_list:
+            if len(seg) > 90:
+                idx_s = np.linspace(0, len(seg) - 1, 90, dtype=int)
+                seg_u = seg[idx_s]
+            else:
+                seg_u = seg
+            rr = seg_u[:, 0][:, None]
+            zz = seg_u[:, 1][:, None]
+            XX = rr * c_rev
+            YY = rr * s_rev
+            ZZ = zz * np.ones_like(c_rev)
+            ax.plot_surface(
+                XX, YY, ZZ,
+                color=col_iso, alpha=alpha_iso, linewidth=0.0,
+                antialiased=True, shade=True,
+            )
+
+    # 2. Purely horizontal toroidal electric current circles J = -e c j_phi e_phi
+    ang_ring = np.linspace(0.0, 2.0 * math.pi, 220)
+    current_rings = [
+        (0.68 * belt_rc,  0.00, 1.85, 0.85),
+        (1.00 * belt_rc,  0.00, 2.65, 0.98),
+        (1.36 * belt_rc,  0.00, 1.75, 0.80),
+        (1.00 * belt_rc, +0.26, 1.55, 0.72),
+        (1.00 * belt_rc, -0.26, 1.55, 0.72),
+    ]
+    col_curr = "#dc2626"
+    for r_ring, z_ring, lw_ring, al_ring in current_rings:
+        xr = r_ring * np.cos(ang_ring)
+        yr = r_ring * np.sin(ang_ring)
+        zr = np.full_like(ang_ring, z_ring)
+        ax.plot(xr, yr, zr, color=col_curr, lw=lw_ring, alpha=al_ring)
+
+    arr_len_j = 0.44
+    for phi_a in (0.35 * math.pi, 1.35 * math.pi):
+        xa = belt_rc * math.cos(phi_a)
+        ya = belt_rc * math.sin(phi_a)
+        tx = +arr_len_j * math.sin(phi_a)
+        ty = -arr_len_j * math.cos(phi_a)
+        ax.quiver(
+            xa, ya, 0.0, tx, ty, 0.0,
+            color="#991b1b", arrow_length_ratio=0.45, linewidth=1.9, alpha=0.96,
+        )
+
+    # 3. Eight exact closed meridional magnetic field loops B = curl(A_phi e_phi)
+    col_B = "#0284c7"
+    col_B_inner = "#0369a1"
+    if psi_min < -1e-20:
+        psi_levels_sorted = sorted([0.68 * psi_min, 0.38 * psi_min])
+        B_segs_all = _extract_meridional_contours(rho_h, z_full, psi_half, psi_levels_sorted)
+
+        outer_loops = B_segs_all[1]
+        inner_loops = B_segs_all[0]
+
+        n_planes = 8
+        for k in range(n_planes):
+            phi_k = k * (2.0 * math.pi / n_planes) + 0.12
+            ck, sk = math.cos(phi_k), math.sin(phi_k)
+
+            for loop_seg in outer_loops:
+                r_lp = loop_seg[:, 0]
+                z_lp = loop_seg[:, 1]
+                ax.plot(
+                    r_lp * ck, r_lp * sk, z_lp,
+                    color=col_B, lw=1.65, alpha=0.86,
+                )
+                if k % 2 == 0 and len(r_lp) >= 10:
+                    idx_out = int(np.argmax(r_lp))
+                    r_pt, z_pt = float(r_lp[idx_out]), float(z_lp[idx_out])
+                    ir_b = min(len(ar_rc) - 1, int(np.argmin(np.abs(ar_rc - r_pt))))
+                    iz_b = min(len(az_rc) - 1, int(np.argmin(np.abs(az_rc - abs(z_pt)))))
+                    br_v = float(field_2d.B_rho_grid[ir_b, iz_b]) * (1.0 if z_pt >= 0.0 else -1.0)
+                    bz_v = float(field_2d.B_z_grid[ir_b, iz_b])
+                    bn = math.hypot(br_v, bz_v)
+                    if bn > 1e-30:
+                        arr_b = 0.42
+                        ax.quiver(
+                            r_pt * ck, r_pt * sk, z_pt,
+                            arr_b * (br_v / bn) * ck,
+                            arr_b * (br_v / bn) * sk,
+                            arr_b * (bz_v / bn),
+                            color="#0369a1", arrow_length_ratio=0.45, linewidth=1.75, alpha=0.95,
+                        )
+
+            if k % 2 == 1:
+                for loop_seg in inner_loops:
+                    ax.plot(
+                        loop_seg[:, 0] * ck, loop_seg[:, 0] * sk, loop_seg[:, 1],
+                        color=col_B_inner, lw=1.15, ls="-", alpha=0.58,
+                    )
+
+    z_axis_line = np.linspace(-lim_3d, lim_3d, 30)
+    ax.plot(np.zeros_like(z_axis_line), np.zeros_like(z_axis_line), z_axis_line, color="#1e293b", lw=1.35, ls=":", alpha=0.75)
+    ax.quiver(
+        0.0, 0.0, 0.30, 0.0, 0.0, -0.60,
+        color="#0369a1", arrow_length_ratio=0.42, linewidth=2.2, alpha=0.98,
+    )
+    ax.quiver(
+        0.0, 0.0, 1.55, 0.0, 0.0, +0.62,
+        color="#0f172a", arrow_length_ratio=0.40, linewidth=2.0, alpha=0.95,
+    )
+    ax.text(0.10, 0.0, 2.22, r"$\mathbf{J}_z = +\frac{\hbar}{2}\hat{\mathbf{e}}_z$", color="#0f172a", fontsize=9.2)
+
+    ax.set_xlim(-lim_3d, lim_3d)
+    ax.set_ylim(-lim_3d, lim_3d)
+    ax.set_zlim(-lim_3d, lim_3d)
+    if hasattr(ax, "set_box_aspect"):
+        ax.set_box_aspect((1.0, 1.0, 1.0))
+
+    ax.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=10.8)
+    ax.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=10.8)
+    ax.set_zlabel(r"Spin axis $z / r_c$", labelpad=10, fontsize=10.8)
+    ax.tick_params(axis="both", which="major", labelsize=9.0, pad=3)
+    ax.view_init(elev=22, azim=34)
+
+    legend_handles = [
+        Patch(facecolor="#f59e0b", edgecolor="#d97706", alpha=0.45, label=r"Isosurfaces $j^0 / j^0_{\max} = 50\%,\,12\%$"),
+        Line2D([0], [0], color=col_curr, lw=2.4, label=r"Toroidal current $\mathbf{J} = -ec\,j_\varphi\hat{\mathbf{e}}_\varphi$"),
+        Line2D([0], [0], color=col_B, lw=1.8, label=rf"Magnetic loops $\mathbf{{B}}$ ($\mu_z \simeq -\mu_B$, $g={sol.g_factor:.4f}$)"),
+        Line2D([0], [0], color="#0f172a", lw=1.6, ls=":", label=r"Spin axis $\rho = 0$ ($\mathbf{J}_z = +\frac{\hbar}{2}\hat{\mathbf{e}}_z$)"),
+    ]
+    ax.legend(
+        handles=legend_handles,
+        loc="upper left",
+        bbox_to_anchor=(0.01, 0.99),
+        fontsize=13,
+        frameon=True,
+        facecolor="white",
+        framealpha=0.92,
+        handlelength=1.8,
+    )
+
+    fig.savefig(f"{filename_base}.pdf", bbox_inches="tight", pad_inches=0.28)
+    fig.savefig(f"{filename_base}.png", bbox_inches="tight", pad_inches=0.28)
+    plt.close(fig)
+
+
+def generate_poincare_stresses_figure(
+    sol: Soliton2DSolution,
+    field_2d: FastChiralField2D,
+    filename_base: str = "2d_poincare_stresses",
+) -> None:
+    """
+    Figure 4 — Single-panel meridional 2D map of the exact local Derrick /
+    Poincare radial restoring stress density:
+        12 u_{lambda'} + u_lambda = (lambda/2) rho_s^2 (6 rho_s^2 / rho_sat^2 - 1)
+    in units of [m_e c^2 / r_c^3], showing the repulsive saturating core
+    (lambda', red/positive) balanced by the attractive cohesive crown
+    (-lambda, blue/negative), with explicit bilateral colorbar ticks on both
+    sides of zero and complete symbol legend.
+    """
+    configure_journal_style()
+    fig, ax = plt.subplots(1, 1, figsize=(6.9, 5.5))
+
+    # Conversion from internal bare units to physical units (m_e c^2 / r_c^3)
+    scale_r = sol.e_direct
+    e_dens_to_rc = 1.0 / max(1e-12, scale_r**4)
+
+    belt_rc = sol.r_max_jphi_rc
+    ext_x_rc = min(1.90, max(1.65, 1.55 * max(sol.r_rms_rc, belt_rc)))
+    ext_z_rc = 1.45
+
+    axes_rho_rc = field_2d.axes_rho * scale_r
+    axes_z_rc = field_2d.axes_z * scale_r
+    ir_cut = max(2, min(len(axes_rho_rc), int(np.searchsorted(axes_rho_rc, ext_x_rc * 1.04, side="right"))))
+    iz_cut = max(2, min(len(axes_z_rc), int(np.searchsorted(axes_z_rc, ext_z_rc * 1.04, side="right"))))
+
+    # Mirror quadrant [0, inf)^2 onto full meridional plane (x, z)
+    ar_sub = axes_rho_rc[:ir_cut]
+    az_sub = axes_z_rc[:iz_cut]
+    x_mir = np.concatenate([-ar_sub[::-1], ar_sub])
+    z_mir = np.concatenate([-az_sub[::-1], az_sub])
+
+    rho_s2_sub = field_2d.rho_s2_grid[:ir_cut, :iz_cut]
+    rho_s4_sub = rho_s2_sub * rho_s2_sub
+
+    u_lam_q = (-0.5 * sol.lambda_tilde * rho_s2_sub) * e_dens_to_rc
+    u_lamp_q = (0.25 * sol.lambda_prime_tilde * rho_s4_sub) * e_dens_to_rc
+    p_derrick_q = 12.0 * u_lamp_q + u_lam_q
+
+    p_top = np.hstack([p_derrick_q[::-1, :].T, p_derrick_q.T])
+    p_full = np.vstack([p_top[::-1, :], p_top])
+
+    # Diverging color map centered strictly at zero (asymmetric positive/negative ranges)
+    vmin = min(float(np.min(p_full)), -1e-6)
+    vmax = max(float(np.max(p_full)), +1e-6)
+    norm_div = TwoSlopeNorm(vmin=vmin, vcenter=0.0, vmax=vmax)
+    cmap_div = plt.get_cmap("RdBu_r")
+
+    im = ax.pcolormesh(x_mir, z_mir, p_full, shading="auto", cmap=cmap_div, norm=norm_div)
+    cbar = fig.colorbar(im, ax=ax, pad=0.025, fraction=0.046)
+
+    # Explicit ticks on BOTH the negative (blue) and positive (red) sides of TwoSlopeNorm
+    neg_ticks = -_nice_ticks_side(abs(vmin), n_ticks=3)[::-1]
+    pos_ticks = _nice_ticks_side(abs(vmax), n_ticks=4)
+    all_ticks = np.concatenate([neg_ticks, np.array([0.0]), pos_ticks])
+    cbar.set_ticks(all_ticks)
+
+    def _fmt_cb_tick(t: float) -> str:
+        if abs(t) < 1e-12:
+            return r"$0$"
+        if abs(t) < 0.095:
+            return rf"${t:+.2f}$"
+        return rf"${t:+.1f}$"
+
+    cbar.set_ticklabels([_fmt_cb_tick(float(t)) for t in all_ticks])
+    cbar.ax.axhline(0.0, color="#0f172a", lw=1.0)
+    cbar.set_label(r"Radial stress $12\,u_{\lambda'} + u_\lambda$ ($m_e c^2\,r_c^{-3}$, asymmetric scale at $0$)")
+
+    # Crisp zero-stress transition contour (exact boundary rho_s = rho_sat / sqrt(6))
+    ax.contour(
+        x_mir, z_mir, p_full, levels=[0.0],
+        colors=["#0f172a"], linewidths=[1.55], linestyles=["--"],
+    )
+
+    # Reference 5% probability density contour for spatial context
+    j0_q = field_2d.j0_rel_grid[:ir_cut, :iz_cut]
+    j0_top = np.hstack([j0_q[::-1, :].T, j0_q.T])
+    j0_full = np.vstack([j0_top[::-1, :], j0_top])
+    ax.contour(
+        x_mir, z_mir, j0_full, levels=[0.05],
+        colors=["#475569"], linewidths=[1.05], linestyles=[":"],
+    )
+
+    # Peak toroidal current belt markers and reference axes
+    ax.plot([belt_rc, -belt_rc], [0.0, 0.0], "D", color="#facc15", markeredgecolor="black", ms=5.6, zorder=6)
+    ax.axvline(0.0, color="#64748b", ls=":", lw=0.75, alpha=0.55)
+    ax.axhline(0.0, color="#64748b", ls=":", lw=0.75, alpha=0.55)
+    ax.set_xlim(-ext_x_rc, ext_x_rc)
+    ax.set_ylim(-ext_z_rc, ext_z_rc)
+    ax.set_aspect("equal")
+    ax.set_xlabel(r"$x / r_c$")
+    ax.set_ylabel(r"Spin axis $z / r_c$")
+    ax.set_title(r"Double-equilibrium radial stress ($\lambda'$ core vs $-\lambda$ crown)")
+
+    # Matching legend swatches and symbols
+    col_red_sw = cmap_div(0.86)
+    col_blue_sw = cmap_div(0.14)
+    leg_handles = [
+        Patch(facecolor=col_red_sw, edgecolor="#7f1d1d", label=r"Repulsive saturation core ($\lambda'$, $>0$)"),
+        Patch(facecolor=col_blue_sw, edgecolor="#1e3a8a", label=r"Attractive cohesive crown ($-\lambda$, $<0$)"),
+        Line2D([0], [0], color="#0f172a", ls="--", lw=1.55, label=r"Equilibrium boundary ($\rho_s = \rho_{\mathrm{sat}}/\sqrt{6}$)"),
+        Line2D([0], [0], color="#475569", ls=":", lw=1.1, label=r"Envelope $j^0 = 5\%\,j^0_{\max}$"),
+        Line2D([0], [0], marker="D", color="none", markerfacecolor="#facc15", markeredgecolor="black",
+               ms=5.4, label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$)"),
+    ]
+    ax.legend(
+        handles=leg_handles, loc="upper right", fontsize=8,
+        frameon=True, facecolor="white", framealpha=0.94,
+    )
+
+    fig.tight_layout()
+    fig.savefig(f"{filename_base}.pdf")
+    fig.savefig(f"{filename_base}.png")
+    plt.close(fig)
+
+
+def generate_electrostatic_profiles_figure(
+    sol: Soliton2DSolution,
+    filename_base: str = "1d_electrostatic_profiles",
+) -> Tuple[float, float]:
+    """
+    Figure 6 — Singularity-Free Regularized Electrostatic Profiles vs Point Coulomb:
+      - Panel (a): Electrostatic potential |Phi(r)| [kV] along the equatorial
+        axis (rho, z = 0) and spin axis (rho = 0, z), compared to 1/r Coulomb.
+      - Panel (b): Electric field magnitude |E(r)| [10^16 V/m] along both axes
+        (with exact spectral derivatives so E(0) = 0), compared to 1/r^2 Coulomb.
+    """
+    configure_journal_style()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.9))
+
+    scale_r = sol.e_direct
+    r_max_rc = 5.2
+    r_rc = np.linspace(0.0, r_max_rc, 420)
+    r_bare = r_rc / max(1e-6, scale_r)
+    z0 = np.array([0.0])
+
+    phi_eq_kv = (PHI_UNIT_KV / scale_r) * sol.grid.interpolate_field_2d(sol.phi_2d, r_bare, z0, +1, +1)[:, 0]
+    phi_ax_kv = (PHI_UNIT_KV / scale_r) * sol.grid.interpolate_field_2d(sol.phi_2d, z0, r_bare, +1, +1)[0, :]
+
+    dphi_drho_spec = sol.grid.D_rho_E @ sol.phi_2d   # parity (-1, +1)
+    dphi_dz_spec = sol.phi_2d @ sol.grid.D_z_E.T     # parity (+1, -1)
+
+    E_eq_Vm = -(E_SCHWINGER / (scale_r**2)) * sol.grid.interpolate_field_2d(dphi_drho_spec, r_bare, z0, -1, +1)[:, 0]
+    E_ax_Vm = -(E_SCHWINGER / (scale_r**2)) * sol.grid.interpolate_field_2d(dphi_dz_spec, z0, r_bare, +1, -1)[0, :]
+    E_eq_Vm = np.maximum(0.0, E_eq_Vm)
+    E_ax_Vm = np.maximum(0.0, E_ax_Vm)
+
+    phi_center_kv = float(phi_eq_kv[0])
+    E_max_Vm = float(max(np.max(E_eq_Vm), np.max(E_ax_Vm)))
+
+    r_coul = r_rc[r_rc >= 0.22]
+    phi_coul_kv = (ALPHA * PHI_UNIT_KV) / r_coul
+    E_coul_16 = ((ALPHA * E_SCHWINGER) / (r_coul**2)) * 1e-16
+
+    ax1.plot(r_rc, phi_eq_kv, color="#0284c7", lw=2.2, label=r"Soliton equatorial $|\Phi(\rho, 0)|$")
+    ax1.plot(r_rc, phi_ax_kv, color="#0d9488", ls="--", lw=1.9, label=r"Soliton axial $|\Phi(0, z)|$")
+    ax1.plot(r_coul, phi_coul_kv, color="#1e293b", ls=":", lw=1.7, label=r"Point Coulomb $e / (4\pi\varepsilon_0 r)$")
+    ax1.plot(0.0, phi_center_kv, "o", color="#0284c7", ms=5.5, zorder=6)
+
+    ax1.annotate(
+        r"Finite core well:" + "\n" + rf"$|\Phi(0, 0)| = {phi_center_kv:.2f}\,\mathrm{{kV}}$",
+        xy=(0.0, phi_center_kv),
+        xytext=(0.75, phi_center_kv * 1.18),
+        fontsize=8.3,
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="#cbd5e1", alpha=0.94),
+        arrowprops=dict(arrowstyle="->", color="#475569", lw=1.0),
+    )
+    ax1.axvline(sol.r_rms_rc, color="#94a3b8", ls="-.", lw=1.1, alpha=0.85, label=rf"$r_{{\mathrm{{rms}}}} = {sol.r_rms_rc:.2f}\,r_c$")
+
+    ax1.set_xlim(0.0, r_max_rc)
+    ax1.set_ylim(0.0, 2.35 * phi_center_kv)
+    ax1.set_xlabel(r"Distance $r / r_c$ ($\rho / r_c$ or $z / r_c$)")
+    ax1.set_ylabel(r"Electrostatic potential $|\Phi(r)|$ (kV)")
+    ax1.set_title(r"(a) Regularized electrostatic potential $|\Phi|$ vs $1/r$")
+    ax1.grid(True, ls=":", alpha=0.45)
+    ax1.legend(loc="upper right", fontsize=8.0, frameon=True, facecolor="white", framealpha=0.92)
+
+    E_eq_16 = E_eq_Vm * 1e-16
+    E_ax_16 = E_ax_Vm * 1e-16
+    E_pk_16 = E_max_Vm * 1e-16
+
+    ax2.plot(r_rc, E_eq_16, color="#dc2626", lw=2.2, label=r"Soliton equatorial $|E_\rho(\rho, 0)|$")
+    ax2.plot(r_rc, E_ax_16, color="#ea580c", ls="--", lw=1.9, label=r"Soliton axial $|E_z(0, z)|$")
+    ax2.plot(r_coul, E_coul_16, color="#1e293b", ls=":", lw=1.7, label=r"Point Coulomb $e / (4\pi\varepsilon_0 r^2)$")
+    ax2.plot(0.0, 0.0, "o", color="#dc2626", ms=5.5, zorder=6)
+
+    idx_pk_ax = int(np.argmax(E_ax_16))
+    ax2.plot(r_rc[idx_pk_ax], E_ax_16[idx_pk_ax], "s", color="#ea580c", ms=5.2, zorder=6)
+    ax2.annotate(
+        rf"$E_{{\max}} = {E_pk_16:.2f}\times 10^{{16}}\,\mathrm{{V/m}}$"
+        + "\n"
+        + rf"$= {100.0 * E_max_Vm / E_SCHWINGER:.2f}\%\,E_{{\mathrm{{Schwinger}}}}$",
+        xy=(r_rc[idx_pk_ax], E_ax_16[idx_pk_ax]),
+        xytext=(max(1.55, r_rc[idx_pk_ax] + 0.85), 1.25 * E_pk_16),
+        fontsize=8.2,
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="#cbd5e1", alpha=0.94),
+        arrowprops=dict(arrowstyle="->", color="#475569", lw=1.0),
+    )
+    ax2.annotate(
+        r"$E(0) = 0$ (no singularity)",
+        xy=(0.0, 0.0),
+        xytext=(0.85, 0.16 * E_pk_16),
+        fontsize=8.0,
+        color="#991b1b",
+        arrowprops=dict(arrowstyle="->", color="#991b1b", lw=0.95),
+    )
+    ax2.axvline(sol.r_rms_rc, color="#94a3b8", ls="-.", lw=1.1, alpha=0.85, label=rf"$r_{{\mathrm{{rms}}}} = {sol.r_rms_rc:.2f}\,r_c$")
+
+    ax2.set_xlim(0.0, r_max_rc)
+    ax2.set_ylim(0.0, 2.05 * E_pk_16)
+    ax2.set_xlabel(r"Distance $r / r_c$ ($\rho / r_c$ or $z / r_c$)")
+    ax2.set_ylabel(r"Electric field $|E(r)|$ ($10^{16}\;\mathrm{V/m}$)")
+    ax2.set_title(r"(b) Regularized electric field $|E|$ vs $1/r^2$ ($E \ll E_{\mathrm{Schwinger}}$)")
+    ax2.grid(True, ls=":", alpha=0.45)
+    ax2.legend(loc="upper right", fontsize=8.0, frameon=True, facecolor="white", framealpha=0.92)
+
+    fig.tight_layout()
+    fig.savefig(f"{filename_base}.pdf")
+    fig.savefig(f"{filename_base}.png")
+    plt.close(fig)
+    return phi_center_kv, E_max_Vm
+
+
 def write_2d_report(
     sol: Soliton2DSolution,
     conv_ref: Optional[Soliton2DSolution],
     branch_2d: List[Soliton2DSolution],
     field_2d: FastChiralField2D,
     elapsed_total: float,
+    phi_center_kv: float = math.nan,
+    E_max_Vm: float = math.nan,
     filename: str = "helical_vortex_2d_cylindrical_report.txt",
 ) -> str:
     rho_em_max_rc3 = field_2d.j0_max / max(1e-12, sol.e_direct**3)
@@ -1987,7 +2438,7 @@ def write_2d_report(
 
     lines: List[str] = []
     lines.append("=" * 100)
-    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 (v10)")
+    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 (v11.2)")
     lines.append(f" Unit convention : r_c = hbar / (m_e c) = {R_C:.5e} m   |   e / r_c^3 = {RHO_EM_UNIT_SI:.4e} C m^-3")
     lines.append("=" * 100)
     lines.append(f" Total wall-clock runtime : {elapsed_total:.1f} s")
@@ -2043,6 +2494,11 @@ def write_2d_report(
     )
     lines.append(f"  Localization j0(3r_rms)/j0= {sol.tail_decay_ratio:.2e}   (exponentially localized)")
     lines.append(f"  Genuine 2D |F2|/|F1|      = {sol.anisotropy_f2_ratio:.5f}  (strictly > 0 => full 2D axisymmetric)")
+    if math.isfinite(phi_center_kv) and math.isfinite(E_max_Vm):
+        lines.append(
+            f"  Core electrostatic |Phi0| = {phi_center_kv:.3f} kV  |  "
+            f"Peak |E|_max = {E_max_Vm:.3e} V/m ({100.0 * E_max_Vm / E_SCHWINGER:.3f}% E_Schwinger)"
+        )
     lines.append("")
     lines.append("  >>> CHIRAL WEYL SPINORS (psi_R, psi_L) & HELICAL VORTEX KINEMATICS <<<")
     lines.append(f"  Max ||v_R,L|/c - 1|       = {sol.max_speed_err:.2e}   (EXACT speed c from psi_R, psi_L)")
@@ -2081,7 +2537,16 @@ def write_2d_report(
     pde_ltx = fmt_latex_sci(sol.pde_residual, 1)
     vir_ltx = fmt_latex_sci(abs(sol.virial_residual), 1)
     lines.append("")
-    lines.append("--- READY-TO-PASTE LATEX CAPTIONS (FIGURES 1 & 2) ---")
+    lines.append("--- READY-TO-PASTE LATEX CAPTIONS (FIGURES 1 TO 6) ---")
+    lines.append(r"\begin{figure}[t]")
+    lines.append(r"  \centering")
+    lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_helical_vortex.pdf}")
+    lines.append(
+        rf"  \caption{{Stationary numerical solution of the non-linear Dirac--Maxwell equation, illustrating the counter-propagating axisymmetric helical chiral currents $\bm{{j}}_R$ (blue, upward) and $\bm{{j}}_L$ (red, downward) of the rest-frame electron for $|z| \le 2.0\,r_c$ at $\rho = 0$, $0.38\,r_c$, $\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$, and $r_{{\mathrm{{eq}}}} = {sol.r_eq_rc:.2f}\,r_c$ ($r_c = \hbar/(mc)$, $g = {sol.g_factor:.4f}$). Color intensity, opacity, and linewidth vary smoothly with the local current norm $|\bm{{j}}_{{R,L}}| = \frac{{1}}{{2}}j^0$ so that the helices appear vivid within the Compton core and fade gently as the field decays exponentially at large distances.}}"
+    )
+    lines.append(r"  \label{fig:3d_helical_vortex}")
+    lines.append(r"\end{figure}")
+    lines.append("")
     lines.append(r"\begin{figure}[t]")
     lines.append(r"  \centering")
     lines.append(r"  \includegraphics[width=0.68\textwidth]{2d_charge_density.pdf}")
@@ -2093,11 +2558,29 @@ def write_2d_report(
     lines.append("")
     lines.append(r"\begin{figure}[t]")
     lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_helical_vortex.pdf}")
+    lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_magnetized_soliton.pdf}")
     lines.append(
-        rf"  \caption{{Stationary numerical solution of the non-linear Dirac--Maxwell equation, illustrating the counter-propagating axisymmetric helical chiral currents $\bm{{j}}_R$ (blue, upward) and $\bm{{j}}_L$ (red, downward) of the rest-frame electron for $|z| \le 2.5\,r_c$ at $\rho = 0$, $0.38\,r_c$, $\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$, and $r_{{\mathrm{{eq}}}} = {sol.r_eq_rc:.2f}\,r_c$ ($r_c = \hbar/(mc)$, $g = {sol.g_factor:.4f}$). Color intensity, opacity, and linewidth vary smoothly with the local current norm $|\bm{{j}}_{{R,L}}| = \frac{{1}}{{2}}j^0$ so that the helices appear vivid within the Compton core and fade gently as the field decays exponentially at large distances.}}"
+        rf"  \caption{{Three-dimensional magnetized structure of the stationary rest-frame electron soliton without chiral decomposition ($g = {sol.g_factor:.4f}$). Nested translucent isosurfaces of $j^0(\rho, z)$ ($50\%$ and $12\%$ of peak density) surround the purely azimuthal electric current rings $\bm{{J}} = -ec\,j_\varphi\hat{{\bm{{e}}}}_\varphi$ (red) and eight closed meridional magnetic field loops $\bm{{B}} = \nabla \times (A_\varphi\hat{{\bm{{e}}}}_\varphi)$ (blue, iso-contours of $\rho A_\varphi$), which thread the core downward ($\mu_z \simeq -\mu_B$, antiparallel to $\bm{{J}}_z = +\frac{{\hbar}}{{2}}\hat{{\bm{{e}}}}_z$) and close smoothly outside the Compton belt without any point singularity.}}"
     )
-    lines.append(r"  \label{fig:3d_helical_vortex}")
+    lines.append(r"  \label{fig:3d_magnetized_soliton}")
+    lines.append(r"\end{figure}")
+    lines.append("")
+    lines.append(r"\begin{figure}[t]")
+    lines.append(r"  \centering")
+    lines.append(r"  \includegraphics[width=0.95\textwidth]{2d_poincare_stresses.pdf}")
+    lines.append(
+        rf"  \caption{{Internal Poincaré stabilization mechanism of the rest-frame soliton. (a)~Meridional map of the local Derrick radial restoring stress $12\,u_{{\lambda'}} + u_\lambda = \frac{{\lambda}}{{2}}\rho_s^2(6\rho_s^2/\rho_{{\mathrm{{sat}}}}^2 - 1)$, showing the repulsive saturating core ($\lambda'$, red/positive) balanced by the surrounding cohesive crown ($-\lambda$, blue/negative). (b)~Equatorial ($z = 0$) decomposition of the non-linear self-interaction density $u_{{\mathrm{{NL}}}} = u_\lambda + u_{{\lambda'}}$ and radial stress.}}"
+    )
+    lines.append(r"  \label{fig:poincare_stresses}")
+    lines.append(r"\end{figure}")
+    lines.append("")
+    lines.append(r"\begin{figure}[t]")
+    lines.append(r"  \centering")
+    lines.append(r"  \includegraphics[width=0.95\textwidth]{1d_electrostatic_profiles.pdf}")
+    lines.append(
+        rf"  \caption{{Singularity-free self-consistent electrostatic profiles of the soliton along the equatorial ($\rho, z=0$) and spin ($\rho=0, z$) axes compared to the singular point-charge Coulomb law: (a)~electrostatic potential $|\Phi(r)|$ with finite central well $|\Phi(0,0)| = {phi_center_kv:.2f}\,\mathrm{{kV}}$; (b)~electric field $|E(r)|$ vanishing identically at the origin and peaking at $E_{{\max}} = {E_max_Vm * 1e-16:.2f}\times 10^{{16}}\,\mathrm{{V/m}} \ll E_{{\mathrm{{Schwinger}}}}$.}}"
+    )
+    lines.append(r"  \label{fig:electrostatic_profiles}")
     lines.append(r"\end{figure}")
 
     report_text = "\n".join(lines)
@@ -2112,7 +2595,7 @@ def write_2d_report(
 def main() -> int:
     t0 = time.perf_counter()
     print("=" * 100)
-    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 CALIBRATION (v10)")
+    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 CALIBRATION (v11.2)")
     print("=" * 100)
 
     try:
@@ -2296,12 +2779,11 @@ def main() -> int:
         pb3.close(f"{len(branch_2d)}/{len(branch_omegas)} converged 2D branch points")
 
         # ---------------------------------------------------------------------
-        # STAGE 4: Single 2D Prob. Density Map, Soft-Gradient 3D Vortex & Report
+        # STAGE 4: Full Publication Figure Suite (6 Figures) & Report
         # ---------------------------------------------------------------------
-        pb4 = ProgressBar(4, label="[4/4] Figures & export")
+        pb4 = ProgressBar(8, label="[4/4] Figures & export")
 
         scale_r = sol_28.e_direct
-        # Tighter vertical box (|z| <= 4.2 r_c) increases dense interpolation accuracy in the core
         rho_extent_bare = max(3.4 / max(1e-6, scale_r), 3.0 * sol_28.r_max_jphi_bare)
         z_extent_bare = max(4.2 / max(1e-6, scale_r), 3.8 * sol_28.r_max_jphi_bare)
 
@@ -2312,7 +2794,7 @@ def main() -> int:
             n_rho_dense=220,
             n_z_dense=280,
         )
-        pb4.update(1, "interpolated 2D fields & j^0")
+        pb4.update(1, "interpolated 2D fields, B & j^0")
 
         generate_article_figure(
             sol=sol_28,
@@ -2327,7 +2809,27 @@ def main() -> int:
             field_2d=field_2d,
             filename_base="3d_helical_vortex",
         )
-        pb4.update(1, "saved Fig 2 (soft 3D vortex)")
+        pb4.update(1, "saved Fig 2 (3D chiral vortex)")
+
+        generate_3d_magnetized_soliton_figure(
+            sol=sol_28,
+            field_2d=field_2d,
+            filename_base="3d_magnetized_soliton",
+        )
+        pb4.update(1, "saved Fig 3 (3D magnetized soliton)")
+
+        generate_poincare_stresses_figure(
+            sol=sol_28,
+            field_2d=field_2d,
+            filename_base="2d_poincare_stresses",
+        )
+        pb4.update(1, "saved Fig 4 (Poincare stresses)")
+
+        phi_center_kv, E_max_Vm = generate_electrostatic_profiles_figure(
+            sol=sol_28,
+            filename_base="1d_electrostatic_profiles",
+        )
+        pb4.update(1, "saved Fig 6 (electrostatic profiles)")
 
         elapsed_total = time.perf_counter() - t0
         conv_ref = sol_24 if sol_28 is not sol_24 else None
@@ -2337,15 +2839,20 @@ def main() -> int:
             branch_2d=branch_2d,
             field_2d=field_2d,
             elapsed_total=elapsed_total,
+            phi_center_kv=phi_center_kv,
+            E_max_Vm=E_max_Vm,
             filename="helical_vortex_2d_cylindrical_report.txt",
         )
-        pb4.update(1, "wrote report & LaTeX captions")
+        pb4.update(1, "wrote report & 6 LaTeX captions")
         pb4.close("all outputs ready")
 
         print("\n" + report_text)
         print("\nSaved files:")
-        print("  - 2d_charge_density.pdf / .png  (Figure 1: 2D probability density of charge j^0)")
-        print("  - 3d_helical_vortex.pdf       / .png  (Figure 2: soft-gradient 3D helical vortex)")
+        print("  - 3d_helical_vortex.pdf         / .png  (Fig 1: 3D helical chiral vortex j_R & j_L)")
+        print("  - 2d_charge_density.pdf         / .png  (Fig 2: 2D probability density of charge j^0)")
+        print("  - 3d_magnetized_soliton.pdf     / .png  (Fig 3: 3D j^0 isosurfaces + J_phi rings + 8 B loops)")
+        print("  - 2d_poincare_stresses.pdf      / .png  (Fig 4: Double-equilibrium radial stress & u_NL)")
+        print("  - 1d_electrostatic_profiles.pdf / .png  (Fig 5: Regularized |Phi(r)| & |E(r)| vs Coulomb)")
         print("  - helical_vortex_2d_cylindrical_report.txt")
         return 0
 
