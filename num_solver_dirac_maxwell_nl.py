@@ -33,16 +33,25 @@ at rest without any spherical truncation (F2 != 0) or angular averaging:
       j_{5,z}(rho, z) = F1^2 - F2^2 + G1^2 - G2^2
       A^mu(rho, z)    = (Phi(rho, z)/c, A_phi(rho, z) e_phi)
 
-Key Features (v11.2 — Full Publication Figure Suite Aligned with Manuscript):
+  Yvon-Takabayasi angle & chiral conversion source:
+      Omega_1 = psi_bar psi            = F1^2 + F2^2 - G1^2 - G2^2 = rho_s cos(beta)
+      Omega_2 = -i psi_bar gamma^5 psi = 2 (F1 G1 + F2 G2)         = rho_s sin(beta)
+      beta(rho, z)                     = atan2(Omega_2, Omega_1)
+      div(j_L) = -div(j_R) = sigma_{R->L} = (2 m_0 c / hbar)(F1 G1 + F2 G2)
+                                          = (m_0 c / hbar) rho_s sin(beta)
+
+Key Features (v11.4 — 4 Strands/Chirality & Equatorial Slowdown View on Fig. 1):
   1. Parity-Folded Chebyshev Pseudospectral Collocation on [0, inf) x [0, inf)
      with anisotropic core-focused algebraic map (L_rho, L_z), exact spectral
      Sylvester eigendecomposition for 2D Maxwell solves, and exact 4x4 Jacobian.
   2. Targets the genuine triply-stable COUNTER-PROPAGATING HELICAL CHIRAL VORTEX
      regime (v_{R,z} > 0, v_{L,z} < 0 across the core), pinning g -> 2.0000 at
      Q = -e, J_z = +hbar/2, and E_tot = m_e c^2 = 0.5110 MeV.
-  3. Four publication-ready figures directly matched to the article:
+  3. Six publication-ready figures directly matched to the article:
        - Fig. 1 (3d_helical_vortex.pdf/.png): 3D counter-propagating helical
-         chiral vortices j_R and j_L modulated by |j_{R,L}|.
+         chiral vortices j_R and j_L (4 strands per chirality at each radius,
+         closed equatorial guide rings + translucent ribbon at z = 0, and
+         lowered viewing elevation highlighting equatorial flattening).
        - Fig. 2 (2d_charge_density.pdf/.png): Meridional probability density
          map j^0(rho, z) = |rho_em(rho, z)| / e in units of r_c^-3.
        - Fig. 3 (3d_magnetized_soliton.pdf/.png): 3D magnetized soliton view
@@ -51,14 +60,18 @@ Key Features (v11.2 — Full Publication Figure Suite Aligned with Manuscript):
          meridional magnetic field loops B (contours of rho A_phi).
        - Fig. 4 (2d_poincare_stresses.pdf/.png): Double-equilibrium Poincare /
          Derrick radial stability stress map (red saturating lambda' core vs
-         blue cohesive -lambda crown) + 1D decomposition of u_NL = u_lam + u_lam'.
-       - Fig. 5 (1d_electrostatic_profiles.pdf/.png): Singularity-free
+         blue cohesive -lambda crown).
+       - Fig. 5 (2d_takabayasi_chiral_source.pdf/.png): Side-by-side meridional
+         maps of (a) the Yvon-Takabayasi angle beta(rho, z) [deg] and (b) the
+         chiral conversion source sigma_{R->L}(rho, z) = div(j_L) = -div(j_R)
+         [r_c^-4], with exact peak coordinates and asymptotic limit.
+       - Fig. 6 (1d_electrostatic_profiles.pdf/.png): Singularity-free
          electrostatic potential |Phi(r)| and electric field |E(r)| compared
          to the point-charge Coulomb law and Schwinger critical field.
 
 Dependencies: numpy, matplotlib (standard scientific Python; no SciPy needed).
 Usage:
-    python solver_maxwell_dirac_nl.py
+    python simplification_et_lisibilit_accrue_de_la_fig_1_3d_helical_vortex.py
 ===============================================================================
 """
 
@@ -1390,7 +1403,8 @@ def calibrate_exact_g2_helical(
 class FastChiralField2D:
     """
     Pre-interpolates the exact 2D cylindrical chiral velocity field (v_rho_R, v_phi, v_z_R)/c,
-    probability/charge density j^0(rho, z), axial invariant rho_s^2, and Lorenz-gauge
+    probability/charge density j^0(rho, z), axial invariant rho_s^2, Yvon-Takabayasi
+    angle beta(rho, z), chiral conversion source sigma_{R->L}(rho, z), and Lorenz-gauge
     electromagnetic fields (Phi, A_phi, B_rho, B_z) onto a dense anisotropic meridional grid
     for clean 2D/3D publication figures and RK4 helical streamline integration.
     """
@@ -1431,6 +1445,7 @@ class FastChiralField2D:
         alpha_rel = math.sqrt(max(1e-6, (1.0 - sol.omega) / max(1e-6, 1.0 + sol.omega)))
         RR_d, ZZ_d = np.meshgrid(axes_rho, axes_z, indexing="ij")
         sin_th_d = RR_d / np.maximum(1e-12, np.hypot(RR_d, ZZ_d))
+        cos_th_d = ZZ_d / np.maximum(1e-12, np.hypot(RR_d, ZZ_d))
         vp_asym = (2.0 * alpha_rel * sin_th_d) / (1.0 + alpha_rel * alpha_rel)
         vz_asym = np.sqrt(np.maximum(0.0, 1.0 - vp_asym * vp_asym))
         vr_asym = np.zeros_like(vp_asym)
@@ -1457,6 +1472,39 @@ class FastChiralField2D:
         j5_rho_d = 2.0 * (F1_d * F2_d + G1_d * G2_d)
         j5_z_d = F1_d**2 - F2_d**2 + G1_d**2 - G2_d**2
         self.rho_s2_grid = j5_rho_d**2 + j5_z_d**2
+
+        # Yvon-Takabayasi chiral phase angle beta(rho, z) and chiral conversion source sigma_{R->L}
+        # Exact identities for the cylindrical ansatz (with bare units hbar = c = m_0 = 1):
+        #   Omega_1 = psi_bar psi            = F1^2 + F2^2 - G1^2 - G2^2 = rho_s cos(beta)
+        #   Omega_2 = -i psi_bar gamma^5 psi = 2 (F1 G1 + F2 G2)         = rho_s sin(beta)
+        #   div(j_L) = -div(j_R) = sigma_{R->L} = 2 (F1 G1 + F2 G2) = rho_s sin(beta)
+        om1_raw = F1_d**2 + F2_d**2 - G1_d**2 - G2_d**2
+        om2_raw = 2.0 * (F1_d * G1_d + F2_d * G2_d)
+        om1_norm = om1_raw / j0_safe
+        om2_norm = om2_raw / j0_safe
+
+        # Smooth asymptotic blend ONLY deep in the vacuum floor (j^0 / j^0_max < 1e-6)
+        # using the exact linear bound-state limit:
+        #   (Omega_1 / j^0, Omega_2 / j^0) -> (omega_tilde, sqrt(1 - omega_tilde^2) cos(theta)).
+        om1_asym = np.full_like(om1_norm, sol.omega)
+        om2_asym = math.sqrt(max(0.0, 1.0 - sol.omega * sol.omega)) * cos_th_d
+        w_beta = np.clip((np.log10(np.maximum(rel_j0, 1e-30)) + 8.0) / 2.0, 0.0, 1.0)
+        om1_b = w_beta * om1_norm + (1.0 - w_beta) * om1_asym
+        om2_b = w_beta * om2_norm + (1.0 - w_beta) * om2_asym
+        self.omega1_grid = om1_raw                               # [lambda_bar_0^-3], even in rho & z
+        self.sigma_RL_grid = om2_raw                             # [lambda_bar_0^-4], even in rho, odd in z
+        self.takabayasi_beta_grid = np.arctan2(om2_b, om1_b)     # [rad], even in rho, odd in z
+
+        # Direct spectral check of chiral continuity on the collocation grid:
+        # div(j_L) = -div(j_R) = -(1/2) div(j_5) = +2 (F1 G1 + F2 G2) = +sigma_{R->L}
+        j5_rho_spec = 2.0 * (sol.F1 * sol.F2 + sol.G1 * sol.G2)    # parity (-1, -1)
+        j5_z_spec = sol.F1**2 - sol.F2**2 + sol.G1**2 - sol.G2**2  # parity (+1, +1)
+        div_j5_spec = sol.grid.D_rho_Op @ j5_rho_spec + j5_z_spec @ sol.grid.D_z_E.T
+        sigma_spec = 2.0 * (sol.F1 * sol.G1 + sol.F2 * sol.G2)
+        self.chiral_continuity_err = float(
+            np.max(np.abs(-0.5 * div_j5_spec - sigma_spec))
+            / max(1e-30, float(np.max(np.abs(sigma_spec))))
+        )
 
         # Exact 2D Lorenz-gauge potentials (Phi, A_phi) and magnetic field (B_rho, B_z)
         # Parities: phi_2d (+1, +1), A_phi_2d (-1, +1),
@@ -1641,7 +1689,7 @@ def generate_article_figure(
     filename_base: str = "2d_charge_density",
 ) -> None:
     """
-    Figure 1 — Clean single-panel meridional map of the probability density of
+    Figure 2 — Clean single-panel meridional map of the probability density of
     charge j^0(rho, z) = |rho_em(rho, z)| / e [r_c^-3] in the (x/r_c, z/r_c)
     plane (y = 0), with iso-density contours (1%, 10%, 50%), r_rms circle, and
     equatorial peak current belt markers.
@@ -1806,36 +1854,45 @@ def generate_3d_vortex_figure(
     filename_base: str = "3d_helical_vortex",
 ) -> None:
     """
-    Figure 2 — Clean, publication-grade 3D figure of the counter-propagating
-    helical chiral vortices j_R (soft blue gradient) and j_L (soft red gradient)
-    on z in [-2.0 r_c, +2.0 r_c].
+    Figure 1 — Clean, publication-grade 3D figure of the counter-propagating
+    helical chiral vortices j_R (blue, upward) and j_L (red, downward):
+      - Strictly 4 strands per chirality at each of the three shells
+        (inner 0.42 r_c, peak current belt rho_belt, and equilibrium scale r_eq);
+      - Exact RK4 streamline integration preserved (no artificial z compression);
+      - Two closed equatorial guide rings + subtle translucent ribbon around z = 0
+        materializing the quasi-purely azimuthal flow (v_phi ~ 0.995 c);
+      - Camera inclination (elev = 22 deg, azim = 34 deg), cubic box aspect,
+        and pure white background matched exactly to 3d_magnetized_soliton.
     """
     configure_journal_style()
-    fig = plt.figure(figsize=(9.0, 7.8))
+    fig = plt.figure(figsize=(8.6, 7.6))
     ax_c = fig.add_subplot(1, 1, 1, projection="3d")
-    fig.subplots_adjust(left=0.14, right=0.95, bottom=0.07, top=0.95)
+    fig.subplots_adjust(left=0.12, right=0.96, bottom=0.06, top=0.95)
 
     scale_r = sol.e_direct
     belt_b = sol.r_max_jphi_bare
     belt_rc = sol.r_max_jphi_rc
-    z_lim_3d = 2.5
+    z_lim_3d = 1.85
     z_stop_3d = (z_lim_3d + 0.08) / max(1e-6, scale_r)
     rho_stop_3d = 0.96 * field_2d.rho_extent
     ds_3d = 0.010 * belt_b
-    log_decades = 5.2
+    log_decades = 4.6
 
-    arrow_len = 0.52
-    arrow_ratio = 0.42
-    arrow_lw = 1.65
+    arrow_len = 0.48
+    arrow_ratio = 0.44
+    arrow_lw = 1.95
 
+    # 4 strands per chirality at EVERY radius (inner, peak current belt, r_eq),
+    # with clear linewidth/opacity hierarchy so the primary belt stays crisp.
     shell_specs = [
-        (0.38, 3, 0.45, 1.50, 0.90, False),
-        (belt_rc, 4, 0.50, 1.85, 0.95, True),
-        (sol.r_eq_rc, 3, 0.45, 1.55, 0.92, False),
+        (0.42, 4, 0.28, 0.95, 0.46, False),
+        (belt_rc, 4, 0.55, 2.05, 0.94, True),
+        (sol.r_eq_rc, 4, 0.28, 1.00, 0.48, False),
     ]
 
     for idx_sh, (r_seed_rc, n_strands, lw_min, lw_max, alpha_max, add_surf) in enumerate(shell_specs):
         r_seed_b = r_seed_rc / max(1e-6, scale_r)
+        # Exact RK4 integration of the true 2D chiral velocity field (unmodified z)
         pts_3r = field_2d.integrate_helical_streamline(
             r_seed_b, chirality=+1, ds=ds_3d, z_stop=z_stop_3d, rho_stop=rho_stop_3d, max_steps=16000
         ) * scale_r
@@ -1858,9 +1915,11 @@ def generate_3d_vortex_figure(
 
             r_qc = 0.5 * (r_surf[:-1] + r_surf[1:])
             z_qc = 0.5 * (z_surf[:-1] + z_surf[1:])
-            j0_qc = field_2d.eval_j0_rel_array(r_qc / max(1e-6, scale_r), np.abs(z_qc) / max(1e-6, scale_r))
+            j0_qc = field_2d.eval_j0_rel_array(
+                r_qc / max(1e-6, scale_r), np.abs(z_qc) / max(1e-6, scale_r)
+            )
             w_log_qc = np.clip(1.0 + np.log10(np.maximum(j0_qc, 1e-12)) / log_decades, 0.0, 1.0)
-            t_qc = np.clip((z_lim_3d - np.abs(z_qc)) / 0.90, 0.0, 1.0)
+            t_qc = np.clip((z_lim_3d - np.abs(z_qc)) / 0.85, 0.0, 1.0)
             w_qc = w_log_qc * (0.5 - 0.5 * np.cos(math.pi * t_qc))
 
             sr, sg, sb = to_rgb("#38bdf8")
@@ -1868,7 +1927,7 @@ def generate_3d_vortex_figure(
             fc[:, :, 0] = sr
             fc[:, :, 1] = sg
             fc[:, :, 2] = sb
-            fc[:, :, 3] = (0.065 * w_qc)[:, None]
+            fc[:, :, 3] = (0.045 * w_qc)[:, None]
             ax_c.plot_surface(
                 XX_s, YY_s, ZZ_s, facecolors=fc, linewidth=0.0, antialiased=True, shade=False
             )
@@ -1892,11 +1951,11 @@ def generate_3d_vortex_figure(
             _add_density_faded_3d_curve(
                 ax_c, xl, yl, pts_3l[:, 2], field_2d, scale_r,
                 base_color=COLOR_JL, light_color=COLOR_JL_LIGHT, z_lim_3d=z_lim_3d,
-                lw_min=lw_min, lw_max=lw_max * 0.94, alpha_max=alpha_max * 0.92, log_decades=log_decades,
+                lw_min=lw_min, lw_max=lw_max * 0.96, alpha_max=alpha_max * 0.94, log_decades=log_decades,
             )
 
             if idx_sh == 1 and k in (0, 2):
-                for z_mark in (-1.15, 1.15):
+                for z_mark in (-0.80, 0.80):
                     im_r = int(np.argmin(np.abs(pts_3r[:, 2] - z_mark)))
                     if 2 < im_r < len(pts_3r) - 3:
                         dr_v = np.array([
@@ -1911,7 +1970,7 @@ def generate_3d_vortex_figure(
                                 xr[im_r], yr[im_r], pts_3r[im_r, 2],
                                 dr_v[0], dr_v[1], dr_v[2],
                                 color=COLOR_JR, arrow_length_ratio=arrow_ratio,
-                                linewidth=arrow_lw, alpha=0.92,
+                                linewidth=arrow_lw, alpha=0.96,
                             )
                     im_l = int(np.argmin(np.abs(pts_3l[:, 2] - z_mark)))
                     if 2 < im_l < len(pts_3l) - 3:
@@ -1927,59 +1986,103 @@ def generate_3d_vortex_figure(
                                 xl[im_l], yl[im_l], pts_3l[im_l, 2],
                                 dl_v[0], dl_v[1], dl_v[2],
                                 color=COLOR_JL, arrow_length_ratio=arrow_ratio,
-                                linewidth=arrow_lw, alpha=0.92,
+                                linewidth=arrow_lw, alpha=0.96,
                             )
 
+    # Central spin axis rho = 0 with exact +/- c e_z arrows
     z_ax = np.linspace(-z_lim_3d, z_lim_3d, 30)
-    ax_c.plot(np.zeros_like(z_ax), np.zeros_like(z_ax), z_ax, color="#1e293b", ls="-", lw=1.8)
+    ax_c.plot(np.zeros_like(z_ax), np.zeros_like(z_ax), z_ax, color="#1e293b", ls="-", lw=1.9)
     ax_c.quiver(
-        0.0, 0.0, 1.30, 0.0, 0.0, +arrow_len,
-        color=COLOR_JR, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.95,
+        0.0, 0.0, 1.05, 0.0, 0.0, +arrow_len,
+        color=COLOR_JR, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.98,
     )
     ax_c.quiver(
-        0.0, 0.0, -1.30, 0.0, 0.0, -arrow_len,
-        color=COLOR_JL, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.95,
+        0.0, 0.0, -1.05, 0.0, 0.0, -arrow_len,
+        color=COLOR_JL, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.98,
     )
 
+    # Peak |j_phi| equatorial belt (z = 0) and equilibrium scale r_eq
     ang = np.linspace(0.0, 2.0 * math.pi, 220)
-    ax_c.plot(belt_rc * np.cos(ang), belt_rc * np.sin(ang), np.zeros_like(ang), color="#eab308", ls="--", lw=2.3)
-    ax_c.plot(sol.r_eq_rc * np.cos(ang), sol.r_eq_rc * np.sin(ang), np.zeros_like(ang), color="#16a34a", ls=":", lw=1.9)
+    ax_c.plot(belt_rc * np.cos(ang), belt_rc * np.sin(ang), np.zeros_like(ang), color="#eab308", ls="--", lw=2.4)
+    ax_c.plot(sol.r_eq_rc * np.cos(ang), sol.r_eq_rc * np.sin(ang), np.zeros_like(ang), color="#16a34a", ls=":", lw=2.0)
 
-    xy_lim_3d = 2.5
+    # Two closed equatorial guide rings + subtle translucent ribbon around z = 0
+    # to materialize the quasi-purely azimuthal slowdown (v_phi ~ 0.995 c, v_{R,z} ~ 0.10 c).
+    dz_guide = 0.06
+    for sgn in (-1.0, +1.0):
+        ax_c.plot(
+            belt_rc * np.cos(ang),
+            belt_rc * np.sin(ang),
+            np.full_like(ang, sgn * dz_guide),
+            color="#facc15",
+            ls="-",
+            lw=1.10,
+            alpha=0.58,
+        )
+    ang_rib = np.linspace(0.0, 2.0 * math.pi, 96)
+    z_rib = np.array([-dz_guide, +dz_guide])
+    AA_r, ZZ_r = np.meshgrid(ang_rib, z_rib)
+    ax_c.plot_surface(
+        belt_rc * np.cos(AA_r),
+        belt_rc * np.sin(AA_r),
+        ZZ_r,
+        color="#facc15",
+        alpha=0.14,
+        linewidth=0.0,
+        shade=False,
+    )
+
+    xy_lim_3d = 2.25
     ax_c.set_xlim(-xy_lim_3d, xy_lim_3d)
     ax_c.set_ylim(-xy_lim_3d, xy_lim_3d)
     ax_c.set_zlim(-z_lim_3d, z_lim_3d)
+    ax_c.set_xticks([-2, -1, 0, 1, 2])
+    ax_c.set_yticks([-2, -1, 0, 1, 2])
+    ax_c.set_zticks([-1.5, -1, -0.5, 0, 0.5, 1, 1.5])
     if hasattr(ax_c, "set_box_aspect"):
-        ax_c.set_box_aspect((1.0, 1.0, 1.14))
+        ax_c.set_box_aspect((1.0, 1.0, 1.0))
 
-    ax_c.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=11.0)
-    ax_c.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=11.0)
-    ax_c.set_zlabel(r"Spin axis $z / r_c$", labelpad=11, fontsize=11.0)
+    # Pure white background and transparent panes for crisp contrast
+    fig.patch.set_facecolor("white")
+    ax_c.set_facecolor("white")
+    for pane in (ax_c.xaxis.pane, ax_c.yaxis.pane, ax_c.zaxis.pane):
+        pane.fill = False
+        pane.set_facecolor((1.0, 1.0, 1.0, 0.0))
+        pane.set_edgecolor("#e2e8f0")
+
+    ax_c.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=15.0)
+    ax_c.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=15.0)
+    ax_c.set_zlabel(r"Spin axis $z / r_c$", labelpad=10, fontsize=15.0)
     ax_c.tick_params(axis="both", which="major", labelsize=9.2, pad=3)
     ax_c.tick_params(axis="z", which="major", labelsize=9.2, pad=5)
-    ax_c.view_init(elev=19, azim=38)
+    # Match exact viewing inclination of 3d_magnetized_soliton
+    ax_c.view_init(elev=22, azim=34)
 
     legend_handles = [
         Line2D([0], [0], color=COLOR_JR, lw=2.0, label=r"Chiral current $\mathbf{j}_R$"),
         Line2D([0], [0], color=COLOR_JL, lw=2.0, label=r"Chiral current $\mathbf{j}_L$"),
         Line2D([0], [0], color="#1e293b", lw=2.0, label=r"Spin axis $\rho=0$ ($\mathbf{v}_{R,L}=\pm c\hat{\mathbf{e}}_z$)"),
-        Line2D([0], [0], color="#eab308", ls="--", lw=2.3, label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$)"),
+        Line2D(
+            [0], [0], color="#eab308", ls="--", lw=2.3,
+            label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$, $v_\varphi \simeq 0.995\,c$)",
+        ),
         Line2D([0], [0], color="#16a34a", ls=":", lw=2.0, label=rf"Equilibrium scale ($r_{{\mathrm{{eq}}}}={sol.r_eq_rc:.2f}\,r_c$)"),
     ]
     ax_c.legend(
         handles=legend_handles,
         loc="upper left",
-        bbox_to_anchor=(0.01, 0.99),
-        fontsize=13,
+        bbox_to_anchor=(0.01, 1.01),
+        fontsize=10.2,
         frameon=True,
         facecolor="white",
         framealpha=0.92,
         handlelength=1.8,
     )
 
-    fig.savefig(f"{filename_base}.pdf", bbox_inches="tight", pad_inches=0.30)
-    fig.savefig(f"{filename_base}.png", bbox_inches="tight", pad_inches=0.30)
+    fig.savefig(f"{filename_base}.pdf", bbox_inches="tight", pad_inches=0.28)
+    fig.savefig(f"{filename_base}.png", bbox_inches="tight", pad_inches=0.28)
     plt.close(fig)
+
 
 
 def _extract_meridional_contours(
@@ -2021,7 +2124,8 @@ def generate_3d_magnetized_soliton_figure(
       - Eight exact closed meridional magnetic field loops B = curl(A_phi e_phi)
         (iso-contours of the magnetic flux Psi_B = rho A_phi) threading the core
         downward along -e_z (mu_z = -mu_B, antiparallel to J_z = +hbar/2) and
-        closing back upward outside the equatorial current belt.
+        closing back upward outside the equatorial current belt;
+      - Pure white background and transparent 3D panes (no default gray fill).
     """
     configure_journal_style()
     fig = plt.figure(figsize=(9.2, 8.0))
@@ -2168,9 +2272,17 @@ def generate_3d_magnetized_soliton_figure(
     if hasattr(ax, "set_box_aspect"):
         ax.set_box_aspect((1.0, 1.0, 1.0))
 
-    ax.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=10.8)
-    ax.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=10.8)
-    ax.set_zlabel(r"Spin axis $z / r_c$", labelpad=10, fontsize=10.8)
+    # Pure white background instead of default gray 3D panes
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+    for pane in (ax.xaxis.pane, ax.yaxis.pane, ax.zaxis.pane):
+        pane.fill = False
+        pane.set_facecolor((1.0, 1.0, 1.0, 0.0))
+        pane.set_edgecolor("#e2e8f0")
+
+    ax.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=15)
+    ax.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=15)
+    ax.set_zlabel(r"Spin axis $z / r_c$", labelpad=10, fontsize=15)
     ax.tick_params(axis="both", which="major", labelsize=9.0, pad=3)
     ax.view_init(elev=22, azim=34)
 
@@ -2194,7 +2306,6 @@ def generate_3d_magnetized_soliton_figure(
     fig.savefig(f"{filename_base}.pdf", bbox_inches="tight", pad_inches=0.28)
     fig.savefig(f"{filename_base}.png", bbox_inches="tight", pad_inches=0.28)
     plt.close(fig)
-
 
 def generate_poincare_stresses_figure(
     sol: Soliton2DSolution,
@@ -2290,9 +2401,9 @@ def generate_poincare_stresses_figure(
     ax.set_xlim(-ext_x_rc, ext_x_rc)
     ax.set_ylim(-ext_z_rc, ext_z_rc)
     ax.set_aspect("equal")
-    ax.set_xlabel(r"$x / r_c$")
-    ax.set_ylabel(r"Spin axis $z / r_c$")
-    ax.set_title(r"Double-equilibrium radial stress ($\lambda'$ core vs $-\lambda$ crown)")
+    ax.set_xlabel(r"$x / r_c$", fontsize=15)
+    ax.set_ylabel(r"Spin axis $z / r_c$", fontsize=15)
+    ax.set_title(r"Double-equilibrium radial stress ($\lambda'$ core vs $-\lambda$ crown)", fontsize=15)
 
     # Matching legend swatches and symbols
     col_red_sw = cmap_div(0.86)
@@ -2314,6 +2425,201 @@ def generate_poincare_stresses_figure(
     fig.savefig(f"{filename_base}.pdf")
     fig.savefig(f"{filename_base}.png")
     plt.close(fig)
+
+
+def generate_takabayasi_and_source_figure(
+    sol: Soliton2DSolution,
+    field_2d: FastChiralField2D,
+    filename_base: str = "2d_takabayasi_chiral_source",
+) -> Tuple[float, float, float, float]:
+    """
+    Figure 5 — Side-by-side meridional maps of the chiral phase and conversion dynamics:
+      - Panel (a): Yvon-Takabayasi angle beta(rho, z) [deg], defined by
+            tan(beta) = (-i psi_bar gamma^5 psi) / (psi_bar psi)
+                      = 2 (F1 G1 + F2 G2) / (F1^2 + F2^2 - G1^2 - G2^2),
+        symmetric odd in z (beta = 0 on z = 0, approaching +/-arccos(omega_tilde)
+        along the spin axis).
+      - Panel (b): Chiral conversion source density sigma_{R->L}(rho, z) [r_c^-4],
+            sigma_{R->L} = div(j_L) = -div(j_R) = (2 m_0 c / hbar)(F1 G1 + F2 G2)
+                         = (m_0 c / hbar) rho_s sin(beta),
+        positive/red for z > 0 (source of j_L, sink of j_R) and negative/blue
+        for z < 0 (source of j_R, sink of j_L), with exact peak markers.
+    """
+    configure_journal_style()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 5.5))
+
+    scale_r = sol.e_direct
+    sig_to_rc4 = 1.0 / max(1e-12, scale_r**4)
+    belt_rc = sol.r_max_jphi_rc
+
+    # Shared meridional window (x/r_c = +/- rho/r_c, z/r_c) for direct comparison
+    ext_x_rc = min(1.95, max(1.75, 1.60 * max(sol.r_rms_rc, belt_rc)))
+    ext_z_rc = 1.65
+
+    axes_rho_rc = field_2d.axes_rho * scale_r
+    axes_z_rc = field_2d.axes_z * scale_r
+    ir_cut = max(3, min(len(axes_rho_rc), int(np.searchsorted(axes_rho_rc, ext_x_rc * 1.04, side="right"))))
+    iz_cut = max(3, min(len(axes_z_rc), int(np.searchsorted(axes_z_rc, ext_z_rc * 1.04, side="right"))))
+
+    # Mirror quadrant [0, inf)^2 onto full meridional plane without duplicating 0
+    ar_sub = axes_rho_rc[:ir_cut]
+    az_sub = axes_z_rc[:iz_cut]
+    x_mir = np.concatenate([-ar_sub[:0:-1], ar_sub])
+    z_mir = np.concatenate([-az_sub[:0:-1], az_sub])
+
+    # Panel (a) data: Yvon-Takabayasi angle beta(rho, z) [deg] (even in rho, odd in z)
+    beta_deg_q = np.degrees(field_2d.takabayasi_beta_grid[:ir_cut, :iz_cut])
+    beta_top = np.hstack([beta_deg_q[:0:-1, :].T, beta_deg_q.T])
+    beta_full = np.vstack([-beta_top[:0:-1, :], beta_top])
+
+    # Panel (b) data: chiral conversion source sigma_{R->L} [r_c^-4] (even in rho, odd in z)
+    sig_all_rc4 = field_2d.sigma_RL_grid * sig_to_rc4
+    sig_q_rc4 = sig_all_rc4[:ir_cut, :iz_cut]
+    sig_top = np.hstack([sig_q_rc4[:0:-1, :].T, sig_q_rc4.T])
+    sig_full = np.vstack([-sig_top[:0:-1, :], sig_top])
+
+    # Shared probability density envelope j^0 = 5% j^0_max (even in rho, even in z)
+    j0_q = field_2d.j0_rel_grid[:ir_cut, :iz_cut]
+    j0_top = np.hstack([j0_q[:0:-1, :].T, j0_q.T])
+    j0_full = np.vstack([j0_top[:0:-1, :], j0_top])
+
+    # Global peak of |sigma_{R->L}| over the full meridional quadrant
+    ir_pk, iz_pk = np.unravel_index(np.argmax(np.abs(sig_all_rc4)), sig_all_rc4.shape)
+    rho_pk_rc = float(axes_rho_rc[ir_pk])
+    z_pk_rc = float(axes_z_rc[iz_pk])
+    sig_peak_rc4 = float(abs(sig_all_rc4[ir_pk, iz_pk]))
+    beta_asym_deg = math.degrees(math.acos(float(np.clip(sol.omega, -1.0, 1.0))))
+
+    # -------------------------------------------------------------------------
+    # PANEL (a): Yvon-Takabayasi angle beta(rho, z) [deg]
+    # -------------------------------------------------------------------------
+    abs_beta_max = max(1.0, float(np.max(np.abs(beta_full))))
+    beta_lim = min(180.0, max(15.0, 15.0 * math.ceil(abs_beta_max / 15.0)))
+
+    im1 = ax1.pcolormesh(
+        x_mir, z_mir, beta_full,
+        shading="auto", cmap="coolwarm", vmin=-beta_lim, vmax=+beta_lim,
+    )
+    cbar1 = fig.colorbar(im1, ax=ax1, pad=0.025, fraction=0.046)
+    cbar1.ax.axhline(0.0, color="#0f172a", lw=0.9)
+    cbar1.set_label(r"Yvon–Takabayasi angle $\beta$ (deg)")
+
+    # Adaptive iso-angle contour lines
+    if abs_beta_max >= 55.0:
+        b_step = 20.0
+    elif abs_beta_max >= 25.0:
+        b_step = 10.0
+    else:
+        b_step = 5.0
+    b_max_lvl = b_step * math.floor((0.96 * abs_beta_max) / b_step)
+    if b_max_lvl >= b_step:
+        b_pos = np.arange(b_step, b_max_lvl + 0.5 * b_step, b_step)
+        b_lvls = np.concatenate([-b_pos[::-1], b_pos])
+        cs_b = ax1.contour(
+            x_mir, z_mir, beta_full, levels=b_lvls,
+            colors=["#1e293b"], linewidths=[0.85], linestyles=["-"], alpha=0.68,
+        )
+        ax1.clabel(
+            cs_b, fmt=lambda v: rf"${v:+.0f}^\circ$",
+            inline=True, inline_spacing=2, fontsize=7.4,
+        )
+
+    ax1.axhline(0.0, color="#0f172a", ls="--", lw=1.35)
+    ax1.axvline(0.0, color="#64748b", ls=":", lw=0.80, alpha=0.60)
+    ax1.contour(
+        x_mir, z_mir, j0_full, levels=[0.05],
+        colors=["#0f172a"], linewidths=[1.15], linestyles=[":"],
+    )
+    ax1.plot([belt_rc, -belt_rc], [0.0, 0.0], "D", color="#facc15", markeredgecolor="black", ms=5.6, zorder=6)
+
+    ax1.set_xlim(-ext_x_rc, ext_x_rc)
+    ax1.set_ylim(-ext_z_rc, ext_z_rc)
+    ax1.set_aspect("equal")
+    ax1.set_xlabel(r"Meridional coordinate $x / r_c$ ($|x| = \rho$)")
+    ax1.set_ylabel(r"Spin axis $z / r_c$")
+    ax1.set_title(r"(a) Yvon–Takabayasi angle $\beta(\rho, z)$")
+
+    leg1_handles = [
+        Line2D([0], [0], color="#0f172a", ls="--", lw=1.35, label=r"Equatorial node ($\beta = 0^\circ$)"),
+        Line2D([0], [0], color="#0f172a", ls=":", lw=1.15, label=r"Envelope $j^0 = 5\%\,j^0_{\max}$"),
+        Line2D([0], [0], marker="D", color="none", markerfacecolor="#facc15", markeredgecolor="black",
+               ms=5.3, label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$)"),
+        Line2D([0], [0], color="none", label=rf"Axial limit $|\beta_\infty| = {beta_asym_deg:.1f}^\circ$"),
+    ]
+    ax1.legend(
+        handles=leg1_handles, loc="upper right", fontsize=7.6,
+        frameon=True, facecolor="white", framealpha=0.92,
+    )
+
+    # -------------------------------------------------------------------------
+    # PANEL (b): Chiral conversion source sigma_{R->L}(rho, z) [r_c^-4]
+    # -------------------------------------------------------------------------
+    sig_plot_max = max(1e-12, float(np.max(np.abs(sig_full))))
+    im2 = ax2.pcolormesh(
+        x_mir, z_mir, sig_full,
+        shading="auto", cmap="RdBu_r", vmin=-sig_plot_max, vmax=+sig_plot_max,
+    )
+    cbar2 = fig.colorbar(im2, ax=ax2, pad=0.025, fraction=0.046)
+    cbar2.ax.axhline(0.0, color="#0f172a", lw=0.9)
+    cbar2.set_label(r"Chiral source $\sigma_{R\to L} = \nabla\cdot\mathbf{j}_L = -\nabla\cdot\mathbf{j}_R$ ($r_c^{-4}$)")
+
+    if sig_plot_max > 1e-12:
+        cs_s = ax2.contour(
+            x_mir, z_mir, sig_full / sig_plot_max, levels=[-0.60, -0.20, 0.20, 0.60],
+            colors=["#1e293b"], linewidths=[0.85], linestyles=["-"], alpha=0.65,
+        )
+        ax2.clabel(
+            cs_s, fmt=lambda v: rf"${int(round(100 * v)):+d}\%$",
+            inline=True, inline_spacing=2, fontsize=7.3,
+        )
+
+    ax2.axhline(0.0, color="#0f172a", ls="--", lw=1.35)
+    ax2.axvline(0.0, color="#64748b", ls=":", lw=0.80, alpha=0.60)
+    ax2.contour(
+        x_mir, z_mir, j0_full, levels=[0.05],
+        colors=["#475569"], linewidths=[1.15], linestyles=[":"],
+    )
+    ax2.plot([belt_rc, -belt_rc], [0.0, 0.0], "D", color="#facc15", markeredgecolor="black", ms=5.6, zorder=6)
+
+    # Mark exact peak locations of |sigma_{R->L}| in both hemispheres
+    if rho_pk_rc < 0.02:
+        ax2.plot(
+            [0.0, 0.0], [z_pk_rc, -z_pk_rc], "*",
+            color="#facc15", markeredgecolor="#0f172a", markeredgewidth=0.75, ms=10.5, zorder=7,
+        )
+    else:
+        ax2.plot(
+            [rho_pk_rc, -rho_pk_rc, rho_pk_rc, -rho_pk_rc],
+            [z_pk_rc, z_pk_rc, -z_pk_rc, -z_pk_rc], "*",
+            color="#facc15", markeredgecolor="#0f172a", markeredgewidth=0.75, ms=10.5, zorder=7,
+        )
+
+    ax2.set_xlim(-ext_x_rc, ext_x_rc)
+    ax2.set_ylim(-ext_z_rc, ext_z_rc)
+    ax2.set_aspect("equal")
+    ax2.set_xlabel(r"Meridional coordinate $x / r_c$ ($|x| = \rho$)")
+    ax2.set_ylabel(r"Spin axis $z / r_c$")
+    ax2.set_title(r"(b) Chiral conversion source $\sigma_{R\to L}(\rho, z)$")
+
+    cmap_s = plt.get_cmap("RdBu_r")
+    leg2_handles = [
+        Patch(facecolor=cmap_s(0.86), edgecolor="#7f1d1d", label=r"$\sigma_{R\to L} > 0$: source $\mathbf{j}_L$ / sink $\mathbf{j}_R$"),
+        Patch(facecolor=cmap_s(0.14), edgecolor="#1e3a8a", label=r"$\sigma_{R\to L} < 0$: source $\mathbf{j}_R$ / sink $\mathbf{j}_L$"),
+        Line2D([0], [0], color="#0f172a", ls="--", lw=1.35, label=r"Zero conversion ($z = 0$)"),
+        Line2D([0], [0], color="#475569", ls=":", lw=1.15, label=r"Envelope $j^0 = 5\%\,j^0_{\max}$"),
+        Line2D([0], [0], marker="*", color="none", markerfacecolor="#facc15", markeredgecolor="#0f172a",
+               ms=8.8, label=rf"Peak ($\rho={rho_pk_rc:.2f}\,r_c$, $|z|={z_pk_rc:.2f}\,r_c$)"),
+    ]
+    ax2.legend(
+        handles=leg2_handles, loc="upper right", fontsize=7.5,
+        frameon=True, facecolor="white", framealpha=0.92,
+    )
+
+    fig.tight_layout(w_pad=2.4)
+    fig.savefig(f"{filename_base}.pdf")
+    fig.savefig(f"{filename_base}.png")
+    plt.close(fig)
+    return beta_asym_deg, sig_peak_rc4, rho_pk_rc, z_pk_rc
 
 
 def generate_electrostatic_profiles_figure(
@@ -2431,6 +2737,10 @@ def write_2d_report(
     elapsed_total: float,
     phi_center_kv: float = math.nan,
     E_max_Vm: float = math.nan,
+    beta_asym_deg: float = math.nan,
+    sig_peak_rc4: float = math.nan,
+    rho_pk_rc: float = math.nan,
+    z_pk_rc: float = math.nan,
     filename: str = "helical_vortex_2d_cylindrical_report.txt",
 ) -> str:
     rho_em_max_rc3 = field_2d.j0_max / max(1e-12, sol.e_direct**3)
@@ -2438,7 +2748,7 @@ def write_2d_report(
 
     lines: List[str] = []
     lines.append("=" * 100)
-    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 (v11.2)")
+    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 (v11.4)")
     lines.append(f" Unit convention : r_c = hbar / (m_e c) = {R_C:.5e} m   |   e / r_c^3 = {RHO_EM_UNIT_SI:.4e} C m^-3")
     lines.append("=" * 100)
     lines.append(f" Total wall-clock runtime : {elapsed_total:.1f} s")
@@ -2508,6 +2818,16 @@ def write_2d_report(
     lines.append(f"  Far-|z| unwinding v_{{R,z}} = {sol.vrz_far_z:+.5f} c   (helices unwind toward +/-c e_z for |z| >> r_c)")
     lines.append(f"  Equatorial helical pitch  = {sol.helical_pitch_eq_rc:.3f} r_c / turn   (max|G2/F1|_core = {sol.max_g2_over_f1_core:.4f} < 1)")
     lines.append(f"  Chiral angle cos(a_RL)    : axis rho=0 => {sol.cos_alpha_axis:+.4f}, current belt => {sol.cos_alpha_belt:+.4f}")
+    if math.isfinite(beta_asym_deg) and math.isfinite(sig_peak_rc4):
+        lines.append(
+            f"  Yvon-Takabayasi |beta|_inf= {beta_asym_deg:.2f} deg   (arccos(omega_tilde), beta = 0 on z = 0)"
+        )
+        lines.append(
+            f"  Peak |sigma_{{R->L}}|       = {sig_peak_rc4:.4f} r_c^-4  at rho = {rho_pk_rc:.3f} r_c, |z| = {z_pk_rc:.3f} r_c"
+        )
+        lines.append(
+            f"  Chiral continuity rel err = {field_2d.chiral_continuity_err:.2e}   (div(j_L) = -div(j_R) = sigma_{{R->L}})"
+        )
     lines.append("")
     lines.append("  >>> NUMERICAL ACCURACY & TRIPLE STABILITY (3/3) <<<")
     lines.append(f"  2D PDE residual ||R||_inf = {sol.pde_residual:.2e}")
@@ -2542,7 +2862,7 @@ def write_2d_report(
     lines.append(r"  \centering")
     lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_helical_vortex.pdf}")
     lines.append(
-        rf"  \caption{{Stationary numerical solution of the non-linear Dirac--Maxwell equation, illustrating the counter-propagating axisymmetric helical chiral currents $\bm{{j}}_R$ (blue, upward) and $\bm{{j}}_L$ (red, downward) of the rest-frame electron for $|z| \le 2.0\,r_c$ at $\rho = 0$, $0.38\,r_c$, $\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$, and $r_{{\mathrm{{eq}}}} = {sol.r_eq_rc:.2f}\,r_c$ ($r_c = \hbar/(mc)$, $g = {sol.g_factor:.4f}$). Color intensity, opacity, and linewidth vary smoothly with the local current norm $|\bm{{j}}_{{R,L}}| = \frac{{1}}{{2}}j^0$ so that the helices appear vivid within the Compton core and fade gently as the field decays exponentially at large distances.}}"
+        rf"  \caption{{Stationary numerical solution of the non-linear Dirac--Maxwell equation, illustrating the counter-propagating axisymmetric helical chiral currents $\bm{{j}}_R$ (blue, upward) and $\bm{{j}}_L$ (red, downward) of the rest-frame electron for $|z| \le 1.85\,r_c$ with four strands per chirality at $\rho = 0.42\,r_c$, $\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$, and $r_{{\mathrm{{eq}}}} = {sol.r_eq_rc:.2f}\,r_c$ ($r_c = \hbar/(mc)$, $g = {sol.g_factor:.4f}$). The equatorial guide rings around $z = 0$ highlight the quasi-purely azimuthal slowdown ($v_\varphi \simeq 0.995\,c$, $v_{{R,z}} \simeq 0.10\,c$), while color intensity, opacity, and linewidth vary smoothly with the local current norm $|\bm{{j}}_{{R,L}}| = \frac{{1}}{{2}}j^0$.}}"
     )
     lines.append(r"  \label{fig:3d_helical_vortex}")
     lines.append(r"\end{figure}")
@@ -2567,11 +2887,20 @@ def write_2d_report(
     lines.append("")
     lines.append(r"\begin{figure}[t]")
     lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.95\textwidth]{2d_poincare_stresses.pdf}")
+    lines.append(r"  \includegraphics[width=0.68\textwidth]{2d_poincare_stresses.pdf}")
     lines.append(
-        rf"  \caption{{Internal Poincaré stabilization mechanism of the rest-frame soliton. (a)~Meridional map of the local Derrick radial restoring stress $12\,u_{{\lambda'}} + u_\lambda = \frac{{\lambda}}{{2}}\rho_s^2(6\rho_s^2/\rho_{{\mathrm{{sat}}}}^2 - 1)$, showing the repulsive saturating core ($\lambda'$, red/positive) balanced by the surrounding cohesive crown ($-\lambda$, blue/negative). (b)~Equatorial ($z = 0$) decomposition of the non-linear self-interaction density $u_{{\mathrm{{NL}}}} = u_\lambda + u_{{\lambda'}}$ and radial stress.}}"
+        rf"  \caption{{Internal Poincar\'e stabilization mechanism of the rest-frame soliton: meridional map of the local Derrick radial restoring stress $12\,u_{{\lambda'}} + u_\lambda = \frac{{\lambda}}{{2}}\rho_s^2(6\rho_s^2/\rho_{{\mathrm{{sat}}}}^2 - 1)$, showing the repulsive saturating core ($\lambda'$, red/positive) balanced by the surrounding cohesive crown ($-\lambda$, blue/negative).}}"
     )
     lines.append(r"  \label{fig:poincare_stresses}")
+    lines.append(r"\end{figure}")
+    lines.append("")
+    lines.append(r"\begin{figure}[t]")
+    lines.append(r"  \centering")
+    lines.append(r"  \includegraphics[width=0.98\textwidth]{2d_takabayasi_chiral_source.pdf}")
+    lines.append(
+        rf"  \caption{{Meridional chiral phase and conversion dynamics of the rest-frame electron soliton ($y = 0$, $|x| = \rho$, distances in units of $r_c = \hbar/(mc)$). (a)~Yvon--Takabayasi angle $\beta(\rho, z)$ (degrees), representing the Lorentz-invariant relative phase between $\psi_R$ and $\psi_L$ ($\psi_L^\dagger\psi_R = \frac{{1}}{{2}}\rho_s e^{{i\beta}}$): it vanishes identically on the equatorial plane ($z = 0$) and reaches asymptotically $\pm\arccos(\tilde{{\omega}}) = \pm {beta_asym_deg:.1f}^\circ$ along the spin axis. (b)~Chiral conversion source $\sigma_{{R\to L}}(\rho, z) = \nabla\cdot\bm{{j}}_L = -\nabla\cdot\bm{{j}}_R = \frac{{2m_0 c}}{{\hbar}}(F_1 G_1 + F_2 G_2) = \frac{{m_0 c}}{{\hbar}}\rho_s\sin\beta$ ($r_c^{{-4}}$), acting as a source for $\bm{{j}}_L$ / sink for $\bm{{j}}_R$ in $z > 0$ (red) and reciprocally in $z < 0$ (blue), peaking at $|\sigma_{{R\to L}}|^{{\max}} = {sig_peak_rc4:.3f}\,r_c^{{-4}}$ around $(\rho, |z|) = ({rho_pk_rc:.2f},\,{z_pk_rc:.2f})\,r_c$ (stars).}}"
+    )
+    lines.append(r"  \label{fig:takabayasi_chiral_source}")
     lines.append(r"\end{figure}")
     lines.append("")
     lines.append(r"\begin{figure}[t]")
@@ -2595,7 +2924,7 @@ def write_2d_report(
 def main() -> int:
     t0 = time.perf_counter()
     print("=" * 100)
-    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 CALIBRATION (v11.2)")
+    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 CALIBRATION (v11.4)")
     print("=" * 100)
 
     try:
@@ -2794,7 +3123,7 @@ def main() -> int:
             n_rho_dense=220,
             n_z_dense=280,
         )
-        pb4.update(1, "interpolated 2D fields, B & j^0")
+        pb4.update(1, "interpolated 2D fields, beta & sigma")
 
         generate_article_figure(
             sol=sol_28,
@@ -2802,14 +3131,14 @@ def main() -> int:
             field_2d=field_2d,
             filename_base="2d_charge_density",
         )
-        pb4.update(1, "saved Fig 1 (2D prob. density)")
+        pb4.update(1, "saved Fig 2 (2D prob. density)")
 
         generate_3d_vortex_figure(
             sol=sol_28,
             field_2d=field_2d,
             filename_base="3d_helical_vortex",
         )
-        pb4.update(1, "saved Fig 2 (3D chiral vortex)")
+        pb4.update(1, "saved Fig 1 (3D chiral vortex)")
 
         generate_3d_magnetized_soliton_figure(
             sol=sol_28,
@@ -2824,6 +3153,13 @@ def main() -> int:
             filename_base="2d_poincare_stresses",
         )
         pb4.update(1, "saved Fig 4 (Poincare stresses)")
+
+        beta_asym_deg, sig_peak_rc4, rho_pk_rc, z_pk_rc = generate_takabayasi_and_source_figure(
+            sol=sol_28,
+            field_2d=field_2d,
+            filename_base="2d_takabayasi_chiral_source",
+        )
+        pb4.update(1, "saved Fig 5 (Takabayasi & sigma_RL)")
 
         phi_center_kv, E_max_Vm = generate_electrostatic_profiles_figure(
             sol=sol_28,
@@ -2841,6 +3177,10 @@ def main() -> int:
             elapsed_total=elapsed_total,
             phi_center_kv=phi_center_kv,
             E_max_Vm=E_max_Vm,
+            beta_asym_deg=beta_asym_deg,
+            sig_peak_rc4=sig_peak_rc4,
+            rho_pk_rc=rho_pk_rc,
+            z_pk_rc=z_pk_rc,
             filename="helical_vortex_2d_cylindrical_report.txt",
         )
         pb4.update(1, "wrote report & 6 LaTeX captions")
@@ -2848,11 +3188,12 @@ def main() -> int:
 
         print("\n" + report_text)
         print("\nSaved files:")
-        print("  - 3d_helical_vortex.pdf         / .png  (Fig 1: 3D helical chiral vortex j_R & j_L)")
-        print("  - 2d_charge_density.pdf         / .png  (Fig 2: 2D probability density of charge j^0)")
-        print("  - 3d_magnetized_soliton.pdf     / .png  (Fig 3: 3D j^0 isosurfaces + J_phi rings + 8 B loops)")
-        print("  - 2d_poincare_stresses.pdf      / .png  (Fig 4: Double-equilibrium radial stress & u_NL)")
-        print("  - 1d_electrostatic_profiles.pdf / .png  (Fig 5: Regularized |Phi(r)| & |E(r)| vs Coulomb)")
+        print("  - 3d_helical_vortex.pdf            / .png  (Fig 1: 3D helical chiral vortex j_R & j_L)")
+        print("  - 2d_charge_density.pdf            / .png  (Fig 2: 2D probability density of charge j^0)")
+        print("  - 3d_magnetized_soliton.pdf        / .png  (Fig 3: 3D j^0 isosurfaces + J_phi rings + 8 B loops)")
+        print("  - 2d_poincare_stresses.pdf         / .png  (Fig 4: Double-equilibrium radial stress map)")
+        print("  - 2d_takabayasi_chiral_source.pdf  / .png  (Fig 5: Yvon-Takabayasi beta & chiral source sigma_{R->L})")
+        print("  - 1d_electrostatic_profiles.pdf    / .png  (Fig 6: Regularized |Phi(r)| & |E(r)| vs Coulomb)")
         print("  - helical_vortex_2d_cylindrical_report.txt")
         return 0
 
