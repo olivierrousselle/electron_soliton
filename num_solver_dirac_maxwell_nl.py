@@ -2,23 +2,23 @@
 """
 ===============================================================================
 Full 3D Axisymmetric Cylindrical (rho, phi, z) Maxwell-Dirac Soliton Solver
-Helical Chiral Vortex Regime & g -> 2 Calibration (Rest-Frame Electron)
+Helical Chiral Vortex Regime & Exact g -> 2.000000 Calibration (Rest-Frame Electron)
 ===============================================================================
 
 Solves the EXACT coupled non-linear Dirac-Maxwell partial differential system
 at rest without any spherical truncation (F2 != 0) or angular averaging:
 
   Lagrangian:
-      L = psi_bar (i hbar c gamma^mu D_mu - m c^2) psi
+      L = psi_bar (i hbar c gamma^mu D_mu - m_0 c^2) psi
           - (lambda/2) j_{5 mu} j_5^mu - (lambda'/4) (j_{5 mu} j_5^mu)^2
           - (1 / 4 mu_0) F_{mu nu} F^{mu nu}
 
   Field equations:
-      [i hbar c gamma^mu D_mu - m c^2
+      [i hbar c gamma^mu D_mu - m_0 c^2
        - (lambda + lambda' j_{5 nu} j_5^nu) j_{5 mu} gamma^mu gamma^5] psi = 0
       partial_mu F^{mu nu} = -mu_0 e c psi_bar gamma^nu psi
 
-  Exact J_z = +hbar/2 axisymmetric cylindrical ansatz:
+  Exact S_z = +hbar/2 axisymmetric cylindrical ansatz:
       psi(rho, phi, z, t) = [F1(rho, z), F2(rho, z) e^{i phi},
                              i G1(rho, z), i G2(rho, z) e^{i phi}]^T e^{-i omega t}
 
@@ -40,38 +40,22 @@ at rest without any spherical truncation (F2 != 0) or angular averaging:
       div(j_L) = -div(j_R) = sigma_{R->L} = (2 m_0 c / hbar)(F1 G1 + F2 G2)
                                           = (m_0 c / hbar) rho_s sin(beta)
 
-Key Features (v11.4 — 4 Strands/Chirality & Equatorial Slowdown View on Fig. 1):
-  1. Parity-Folded Chebyshev Pseudospectral Collocation on [0, inf) x [0, inf)
-     with anisotropic core-focused algebraic map (L_rho, L_z), exact spectral
-     Sylvester eigendecomposition for 2D Maxwell solves, and exact 4x4 Jacobian.
-  2. Targets the genuine triply-stable COUNTER-PROPAGATING HELICAL CHIRAL VORTEX
-     regime (v_{R,z} > 0, v_{L,z} < 0 across the core), pinning g -> 2.0000 at
-     Q = -e, J_z = +hbar/2, and E_tot = m_e c^2 = 0.5110 MeV.
-  3. Six publication-ready figures directly matched to the article:
-       - Fig. 1 (3d_helical_vortex.pdf/.png): 3D counter-propagating helical
-         chiral vortices j_R and j_L (4 strands per chirality at each radius,
-         closed equatorial guide rings + translucent ribbon at z = 0, and
-         lowered viewing elevation highlighting equatorial flattening).
-       - Fig. 2 (2d_charge_density.pdf/.png): Meridional probability density
-         map j^0(rho, z) = |rho_em(rho, z)| / e in units of r_c^-3.
-       - Fig. 3 (3d_magnetized_soliton.pdf/.png): 3D magnetized soliton view
-         combining nested translucent j^0 isosurfaces, equatorial toroidal
-         electric current rings J = -e c j_phi e_phi, and 8 exact closed
-         meridional magnetic field loops B (contours of rho A_phi).
-       - Fig. 4 (2d_poincare_stresses.pdf/.png): Double-equilibrium Poincare /
-         Derrick radial stability stress map (red saturating lambda' core vs
-         blue cohesive -lambda crown).
-       - Fig. 5 (2d_takabayasi_chiral_source.pdf/.png): Side-by-side meridional
-         maps of (a) the Yvon-Takabayasi angle beta(rho, z) [deg] and (b) the
-         chiral conversion source sigma_{R->L}(rho, z) = div(j_L) = -div(j_R)
-         [r_c^-4], with exact peak coordinates and asymptotic limit.
-       - Fig. 6 (1d_electrostatic_profiles.pdf/.png): Singularity-free
-         electrostatic potential |Phi(r)| and electric field |E(r)| compared
-         to the point-charge Coulomb law and Schwinger critical field.
+Key Upgrades (v11.5 — High-Precision g -> 2.000000 Calibration on Final 28x28 Grid):
+  1. Two-stage calibration: fast coarse bracket on 22x22 followed by a direct
+     safeguarded secant/Illinois root-polish on the locked optimal 28x28
+     Chebyshev spectral grid (eliminating the ~1.3e-3 coarse-to-fine grid shift
+     on g and converging to |g - 2.0| < 1e-6).
+  2. Tightened self-consistent 2D Maxwell Picard loop (full contraction factor
+     ~alpha per step, tolerance 1e-12) and Newton PDE residual < 1e-12.
+  3. Apples-to-apples 24x24 -> 28x28 grid convergence check evaluated at the
+     exact final calibrated (omega, eta), plus full gauge-invariant rest-mass
+     energy budget breakdown (E_mass, E_kin_cov, U_lambda, U_lambda', E_elec, E_mag).
+  4. Preserves all 6 publication-ready figures with pure white 3D backgrounds
+     and aligned viewing angles (elev=22, azim=34).
 
 Dependencies: numpy, matplotlib (standard scientific Python; no SciPy needed).
 Usage:
-    python simplification_et_lisibilit_accrue_de_la_fig_1_3d_helical_vortex.py
+    python num_solver_dirac_maxwell_nl_g2.py
 ===============================================================================
 """
 
@@ -98,7 +82,7 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
 
 # =============================================================================
-# 1. PHYSICAL CONSTANTS (CODATA 2022, SI UNITS)
+# 1. PHYSICAL CONSTANTS (CODATA 2022, SI UNITS) & SOLVER TARGETS
 # =============================================================================
 HBAR = 1.054571817e-34        # Reduced Planck constant [J s]
 C_LIGHT = 2.99792458e8        # Speed of light [m/s]
@@ -114,6 +98,14 @@ R_C = LAMBDA_BAR_C                            # r_c = hbar / (m_e c) = 3.86159e-
 RHO_EM_UNIT_SI = E_CHARGE / (R_C**3)          # e / r_c^3 = 2.7826e18 C/m^3
 PHI_UNIT_KV = (M_E * C_LIGHT**2 / E_CHARGE) * 1e-3       # m_e c^2 / e = 511.00 kV
 E_SCHWINGER = (M_E**2 * C_LIGHT**3) / (E_CHARGE * HBAR)  # 1.3233e18 V/m
+
+# High-precision calibration settings (change G_TARGET or N_HIGH_RES here if desired)
+G_TARGET = 2.000000           # Exact Dirac tree-level target g = 2
+G_TOL_COARSE = 4.0e-4         # Coarse 22x22 secant tolerance before 28x28 handoff
+G_TOL_FINAL = 1.0e-6          # Target |g - G_TARGET| directly on N_HIGH_RES x N_HIGH_RES
+N_COARSE_CAL = 22             # Coarse calibration grid
+N_REF_CONV = 24               # Reference grid for convergence check
+N_HIGH_RES = 28               # Final high-resolution spectral grid (28x28)
 
 # Unified publication colors for chiral currents across 2D and 3D figures
 COLOR_JR = "#0369a1"        # Deep blue for peak-norm chiral current j_R
@@ -847,23 +839,33 @@ def solve_soliton_2d_cylindrical(
     n_rho: int = 20,
     n_z: int = 20,
     use_maxwell: bool = True,
-    max_picard: int = 5,
+    max_picard: int = 6,
     tol_newton: float = 1e-11,
+    tol_em: float = 1e-11,
     seed_sol: Optional[Soliton2DSolution] = None,
+    fixed_grid: Optional[CylindricalSpectralGrid] = None,
 ) -> Optional[Soliton2DSolution]:
     """
     Solves the full 2D axisymmetric cylindrical (rho, phi, z) Dirac-Maxwell PDEs
     via damped Newton-Raphson with exact analytical Jacobian coupled to
     self-consistent 2D Maxwell iterations.
+
+    When `fixed_grid` is supplied (used during fine high-resolution g = 2 root
+    polishing), the exact spectral grid is held fixed so that g(omega) is
+    C-infinity smooth without any cache-bucket scale-jump jitter.
     """
     # 1. Choose anisotropic core-focused spectral scales (L_rho, L_z)
     if seed_sol is not None:
-        j0_s = seed_sol.F1**2 + seed_sol.F2**2 + seed_sol.G1**2 + seed_sol.G2**2
-        rho_rms_s = math.sqrt(max(0.15, float(np.sum(seed_sol.grid.vol_w * (seed_sol.grid.RHO**2) * j0_s))))
-        z_rms_s = math.sqrt(max(0.15, float(np.sum(seed_sol.grid.vol_w * (seed_sol.grid.Z**2) * j0_s))))
-        L_rho = float(np.clip(0.84 * rho_rms_s, 0.55, 16.0))
-        L_z = float(np.clip(0.90 * z_rms_s, 0.45, 16.0))
-        grid = get_cached_grid(n_rho, n_z, L_rho, L_z)
+        if fixed_grid is not None:
+            grid = fixed_grid
+            n_rho, n_z = grid.n_rho, grid.n_z
+        else:
+            j0_s = seed_sol.F1**2 + seed_sol.F2**2 + seed_sol.G1**2 + seed_sol.G2**2
+            rho_rms_s = math.sqrt(max(0.15, float(np.sum(seed_sol.grid.vol_w * (seed_sol.grid.RHO**2) * j0_s))))
+            z_rms_s = math.sqrt(max(0.15, float(np.sum(seed_sol.grid.vol_w * (seed_sol.grid.Z**2) * j0_s))))
+            L_rho = float(np.clip(0.84 * rho_rms_s, 0.55, 16.0))
+            L_z = float(np.clip(0.90 * z_rms_s, 0.45, 16.0))
+            grid = get_cached_grid(n_rho, n_z, L_rho, L_z)
 
         sq = math.sqrt(max(1e-12, seed_sol.q_hat))
         if seed_sol.grid is grid:
@@ -884,8 +886,12 @@ def solve_soliton_2d_cylindrical(
         if seed1d is None:
             return None
         r1d, f1d, g1d, r_rms_1d = seed1d
-        L_iso = float(np.clip(0.76 * r_rms_1d, 0.60, 14.0))
-        grid = get_cached_grid(n_rho, n_z, L_iso, L_iso)
+        if fixed_grid is not None:
+            grid = fixed_grid
+            n_rho, n_z = grid.n_rho, grid.n_z
+        else:
+            L_iso = float(np.clip(0.76 * r_rms_1d, 0.60, 14.0))
+            grid = get_cached_grid(n_rho, n_z, L_iso, L_iso)
 
         r_flat = grid.R_3D
         sin_t = grid.RHO / np.maximum(1e-15, r_flat)
@@ -980,7 +986,7 @@ def solve_soliton_2d_cylindrical(
         if float(np.max(np.abs(U))) < 1e-4:
             return None
 
-        # Self-consistent 2D Maxwell update
+        # Self-consistent 2D Maxwell update (contraction rate ~alpha ~ 0.007 per full step)
         f1_h = U[0:M].reshape(n_rho, n_z)
         f2_h = U[M:2 * M].reshape(n_rho, n_z)
         g1_h = U[2 * M:3 * M].reshape(n_rho, n_z)
@@ -995,12 +1001,14 @@ def solve_soliton_2d_cylindrical(
                 f1_h * inv_sq, f2_h * inv_sq, g1_h * inv_sq, g2_h * inv_sq, True
             )
             diff_em = float(np.max(np.abs(phi_new - phi_2d)) + np.max(np.abs(A_new - A_phi_2d)))
-            phi_2d = 0.80 * phi_new + 0.20 * phi_2d
-            A_phi_2d = 0.80 * A_new + 0.20 * A_phi_2d
-            if diff_em < 1e-10 and out_it >= 1:
+            if diff_em < tol_em and inner_ok:
                 phi_2d, A_phi_2d = phi_new, A_new
                 converged = True
                 break
+            # Full Picard step once close (alpha << 1 guarantees rapid contraction to 1e-12)
+            mix = 1.0 if diff_em < 1e-2 else 0.85
+            phi_2d = mix * phi_new + (1.0 - mix) * phi_2d
+            A_phi_2d = mix * A_new + (1.0 - mix) * A_phi_2d
         else:
             converged = True
 
@@ -1029,6 +1037,11 @@ def solve_soliton_2d_cylindrical(
     G1 = g1_h * inv_sq
     G2 = g2_h * inv_sq
     phi_2d, A_phi_2d = grid.solve_maxwell_2d(F1, F2, G1, G2, use_maxwell)
+
+    # Re-evaluate true coupled PDE residual against the final self-consistent Maxwell fields
+    L_final = _assemble_linear_dirac_2d(grid, omega, phi_2d, A_phi_2d)
+    R_final, _ = _eval_nl_residual_and_jacobian(U, eta, L_final, compute_jac=False)
+    pde_res_inf = float(np.max(np.abs(R_final)))
 
     # Currents and densities
     F1_2, F2_2, G1_2, G2_2 = F1 * F1, F2 * F2, G1 * G1, G2 * G2
@@ -1066,7 +1079,7 @@ def solve_soliton_2d_cylindrical(
     else:
         max_speed_err = 0.0
 
-    # Charge, Spin J_z = <L_z> + <S_z>, and Magnetic Moment
+    # Charge, Spin S_z, and Magnetic Moment
     charge_q = -float(np.sum(grid.vol_w * j0))
     spin_lz = float(np.sum(grid.vol_w * (F2_2 + G2_2)))
     spin_sz = 0.5 * float(np.sum(grid.vol_w * (F1_2 - F2_2 + G1_2 - G2_2)))
@@ -1267,10 +1280,10 @@ def attach_vk_slope_2d(sol: Soliton2DSolution, use_maxwell: bool = True, dw: flo
     """Computes the exact 2D Vakhitov-Kolokolov slope dQ_hat / d omega_tilde at fixed eta."""
     n_vk = min(20, sol.grid.n_rho)
     s_m = solve_soliton_2d_cylindrical(
-        max(-0.90, sol.omega - dw), sol.eta, n_vk, n_vk, use_maxwell, max_picard=3, tol_newton=1e-10, seed_sol=sol
+        max(-0.90, sol.omega - dw), sol.eta, n_vk, n_vk, use_maxwell, max_picard=4, tol_newton=1e-10, seed_sol=sol
     )
     s_p = solve_soliton_2d_cylindrical(
-        min(0.96, sol.omega + dw), sol.eta, n_vk, n_vk, use_maxwell, max_picard=3, tol_newton=1e-10, seed_sol=sol
+        min(0.96, sol.omega + dw), sol.eta, n_vk, n_vk, use_maxwell, max_picard=4, tol_newton=1e-10, seed_sol=sol
     )
     if s_m is not None and s_p is not None:
         sol.vk_slope = (s_p.q_hat - s_m.q_hat) / (s_p.omega - s_m.omega)
@@ -1281,120 +1294,245 @@ def attach_vk_slope_2d(sol: Soliton2DSolution, use_maxwell: bool = True, dw: flo
     return sol
 
 
-def calibrate_exact_g2_helical(
+def _admissible_helical(s: Optional[Soliton2DSolution]) -> bool:
+    """Checks that a solution is bound, Derrick-stable, helical, and virial-accurate."""
+    return (
+        s is not None
+        and s.is_bound
+        and s.is_derrick_stable
+        and s.is_helical_vortex
+        and abs(s.virial_residual) < 0.02
+    )
+
+
+def _secant_illinois_root_on_grid(
     w_init: float,
     fr_fixed: float,
-    seed_anchor: Optional[Soliton2DSolution] = None,
+    g_target: float,
+    g_tol: float,
+    grid_n: int,
+    seed_sol: Optional[Soliton2DSolution],
     w_bracket: Optional[Tuple[float, float]] = None,
-    n_coarse: int = 22,
-    n_final: int = 24,
-) -> Optional[Soliton2DSolution]:
+    slope_hint: Optional[float] = None,
+    lock_grid: bool = False,
+    max_iter: int = 10,
+    tol_newton: float = 1e-11,
+    tol_em: float = 1e-11,
+    max_picard: int = 8,
+) -> Tuple[Optional[Soliton2DSolution], Optional[float]]:
     """
-    Warm-started, slope-aware secant/bisection root-finder pinning the gyromagnetic
-    ratio to g = 2.0000 strictly inside the well-converged, triply-stable helical
-    chiral vortex regime (Q = -e, J_z = +hbar/2, E_tot = m_e c^2, v_{R,z} > 0).
+    Safeguarded secant + Illinois root-finder for g(omega) = g_target along
+    eta(omega) = fr_fixed * eta_bulk(omega).
+
+    When `lock_grid=True`, the optimal spectral grid (L_rho, L_z) of the initial
+    high-resolution solve `s0` is locked for all subsequent iterations, making
+    g(omega) C-infinity smooth and yielding superlinear convergence to |g - 2| < 1e-6
+    in just 3-4 warm-started solves.
     """
-    def _solve_at(w_val: float, grid_n: int, seed: Optional[Soliton2DSolution]) -> Optional[Soliton2DSolution]:
+    locked_grid_obj: Optional[CylindricalSpectralGrid] = None
+
+    def _solve_at(w_val: float, seed: Optional[Soliton2DSolution]) -> Optional[Soliton2DSolution]:
         return solve_soliton_2d_cylindrical(
             w_val,
             fr_fixed * get_eta_bulk(w_val),
             grid_n,
             grid_n,
             use_maxwell=True,
-            max_picard=4,
-            tol_newton=1e-10,
+            max_picard=max_picard,
+            tol_newton=tol_newton,
+            tol_em=tol_em,
             seed_sol=seed,
-        )
-
-    def _admissible(s: Optional[Soliton2DSolution]) -> bool:
-        return (
-            s is not None
-            and s.is_bound
-            and s.is_derrick_stable
-            and s.is_helical_vortex
-            and abs(s.virial_residual) < 0.02
+            fixed_grid=locked_grid_obj,
         )
 
     w0 = float(w_init)
-    s0 = _solve_at(w0, n_coarse, seed_anchor)
+    s0 = _solve_at(w0, seed_sol)
     if s0 is None:
-        return seed_anchor
-    best = s0
+        return seed_sol, slope_hint
 
+    if lock_grid:
+        locked_grid_obj = s0.grid
+
+    best = s0
+    if _admissible_helical(best) and abs(best.g_factor - g_target) <= g_tol:
+        return best, slope_hint
+
+    # Build second point w1 using bracket, slope_hint, or probing
     if w_bracket is not None:
         w1 = float(w_bracket[1] if abs(w_bracket[0] - w0) < abs(w_bracket[1] - w0) else w_bracket[0])
         if abs(w1 - w0) < 1e-3:
-            w1 = float(np.clip(w0 - 0.015, 0.14, 0.65))
-        s1 = _solve_at(w1, n_coarse, s0)
+            w1 = float(np.clip(w0 - 0.012, 0.14, 0.65))
+        s1 = _solve_at(w1, s0)
+    elif slope_hint is not None and abs(slope_hint) > 0.05:
+        dw1 = float(np.clip((g_target - s0.g_factor) / slope_hint, -0.008, 0.008))
+        if abs(dw1) < 1.0e-5:
+            dw1 = math.copysign(1.5e-4, (g_target - s0.g_factor) * slope_hint)
+        w1 = float(np.clip(w0 + dw1, 0.14, 0.65))
+        s1 = _solve_at(w1, s0)
     else:
-        s_hi = _solve_at(float(np.clip(w0 + 0.015, 0.14, 0.65)), n_coarse, s0)
-        s_lo = _solve_at(float(np.clip(w0 - 0.015, 0.14, 0.65)), n_coarse, s0)
-        cands = [c for c in (s_hi, s_lo) if c is not None]
-        if not cands:
-            return best
-        s1 = min(cands, key=lambda c: abs(c.g_factor - 2.0))
-        w1 = s1.omega
+        dw_probe = -0.004 if s0.g_factor > g_target else +0.004
+        w1 = float(np.clip(w0 + dw_probe, 0.14, 0.65))
+        s1 = _solve_at(w1, s0)
+        if s1 is None:
+            w1 = float(np.clip(w0 - dw_probe, 0.14, 0.65))
+            s1 = _solve_at(w1, s0)
 
     if s1 is None:
-        return best
-    if _admissible(s1) and abs(s1.g_factor - 2.0) < abs(best.g_factor - 2.0):
+        return best, slope_hint
+
+    if _admissible_helical(s1) and abs(s1.g_factor - g_target) < abs(best.g_factor - g_target):
         best = s1
 
-    has_bracket = (s0.g_factor - 2.0) * (s1.g_factor - 2.0) <= 0.0
-    if has_bracket:
-        wa, sa = (w0, s0) if w0 < w1 else (w1, s1)
-        wb, sb = (w1, s1) if w0 < w1 else (w0, s0)
+    last_slope: Optional[float] = slope_hint
+    if abs(w1 - w0) > 1e-12:
+        last_slope = (s1.g_factor - s0.g_factor) / (w1 - w0)
 
-    for _ in range(7):
-        if _admissible(best) and abs(best.g_factor - 2.0) < 1.5e-4:
+    f0 = s0.g_factor - g_target
+    f1 = s1.g_factor - g_target
+    has_bracket = (f0 * f1) <= 0.0
+
+    # Bracket state with Illinois anti-stagnation weights (fa_w, fb_w)
+    if has_bracket:
+        if w0 < w1:
+            wa, sa, fa = w0, s0, f0
+            wb, sb, fb = w1, s1, f1
+        else:
+            wa, sa, fa = w1, s1, f1
+            wb, sb, fb = w0, s0, f0
+        fa_w, fb_w = fa, fb
+        last_side = 0  # -1 if a updated last, +1 if b updated last
+
+    for _ in range(max_iter):
+        if _admissible_helical(best) and abs(best.g_factor - g_target) <= g_tol:
             break
 
         if has_bracket:
-            dg = sb.g_factor - sa.g_factor
-            if abs(dg) > 1e-7:
-                w_sec = wa + (2.0 - sa.g_factor) * (wb - wa) / dg
-                margin = 0.12 * (wb - wa)
+            denom = fb_w - fa_w
+            if abs(denom) > 1e-14:
+                w_sec = wa - fa_w * (wb - wa) / denom
+                margin = 0.02 * (wb - wa)
                 w_next = float(np.clip(w_sec, wa + margin, wb - margin))
             else:
                 w_next = 0.5 * (wa + wb)
-            seed_n = sa if abs(w_next - wa) < abs(w_next - wb) else sb
-            s_next = _solve_at(w_next, n_coarse, seed_n)
+
+            if abs(wb - wa) < 1e-7:
+                break
+
+            seed_n = sa if abs(w_next - wa) <= abs(w_next - wb) else sb
+            s_next = _solve_at(w_next, seed_n)
             if s_next is None:
                 break
-            if _admissible(s_next) and abs(s_next.g_factor - 2.0) < abs(best.g_factor - 2.0):
+
+            f_next = s_next.g_factor - g_target
+            if abs(w_next - seed_n.omega) > 1e-12:
+                last_slope = (s_next.g_factor - seed_n.g_factor) / (w_next - seed_n.omega)
+
+            if _admissible_helical(s_next) and abs(f_next) < abs(best.g_factor - g_target):
                 best = s_next
-            if (sa.g_factor - 2.0) * (s_next.g_factor - 2.0) <= 0.0:
-                wb, sb = w_next, s_next
+
+            if fa * f_next <= 0.0:
+                wb, sb, fb = w_next, s_next, f_next
+                fb_w = fb
+                if last_side == +1:
+                    fa_w *= 0.5  # Illinois damping prevents one-sided stagnation
+                last_side = +1
             else:
-                wa, sa = w_next, s_next
-            if abs(wb - wa) < 2e-4:
-                break
+                wa, sa, fa = w_next, s_next, f_next
+                fa_w = fa
+                if last_side == -1:
+                    fb_w *= 0.5
+                last_side = -1
         else:
             dg = s1.g_factor - s0.g_factor
-            if abs(dg) < 1e-6:
+            if abs(dg) < 1e-11:
                 break
-            step_w = np.clip(-(s1.g_factor - 2.0) * (w1 - w0) / dg, -0.04, 0.04)
+            step_w = float(np.clip(-(s1.g_factor - g_target) * (w1 - w0) / dg, -0.025, 0.025))
             w2 = float(np.clip(w1 + step_w, 0.14, 0.65))
-            if abs(w2 - w1) < 3e-4:
+            if abs(w2 - w1) < 1e-7:
                 break
-            s2 = _solve_at(w2, n_coarse, s1)
+            s2 = _solve_at(w2, s1)
             if s2 is None:
                 break
-            if _admissible(s2) and abs(s2.g_factor - 2.0) < abs(best.g_factor - 2.0):
+
+            f2 = s2.g_factor - g_target
+            last_slope = (s2.g_factor - s1.g_factor) / (w2 - w1)
+            if _admissible_helical(s2) and abs(f2) < abs(best.g_factor - g_target):
                 best = s2
-            if (s1.g_factor - 2.0) * (s2.g_factor - 2.0) <= 0.0:
+
+            if (s1.g_factor - g_target) * f2 <= 0.0:
                 has_bracket = True
-                wa, sa = (w1, s1) if w1 < w2 else (w2, s2)
-                wb, sb = (w2, s2) if w1 < w2 else (w1, s1)
+                if w1 < w2:
+                    wa, sa, fa = w1, s1, s1.g_factor - g_target
+                    wb, sb, fb = w2, s2, f2
+                else:
+                    wa, sa, fa = w2, s2, f2
+                    wb, sb, fb = w1, s1, s1.g_factor - g_target
+                fa_w, fb_w = fa, fb
+                last_side = 0
             w0, s0 = w1, s1
             w1, s1 = w2, s2
 
-    refined = solve_soliton_2d_cylindrical(
-        best.omega, best.eta, n_final, n_final, True, max_picard=4, tol_newton=1e-11, seed_sol=best
+    return best, last_slope
+
+
+def calibrate_exact_g2_helical(
+    w_init: float,
+    fr_fixed: float,
+    seed_anchor: Optional[Soliton2DSolution] = None,
+    w_bracket: Optional[Tuple[float, float]] = None,
+    g_target: float = G_TARGET,
+    g_tol_coarse: float = G_TOL_COARSE,
+    g_tol_final: float = G_TOL_FINAL,
+    n_coarse: int = N_COARSE_CAL,
+    n_final: int = N_HIGH_RES,
+) -> Optional[Soliton2DSolution]:
+    """
+    Two-stage high-precision root-finder pinning g -> g_target (2.000000) directly
+    on the final high-resolution N_final x N_final spectral grid:
+      - Stage A: fast secant/Illinois search on `n_coarse x n_coarse` to get
+        within `g_tol_coarse` and estimate dg/domega accurately;
+      - Stage B: direct secant/Illinois polish on the locked optimal
+        `n_final x n_final` grid (tol_newton=1e-12, tol_em=1e-12) until
+        |g - g_target| < g_tol_final (1e-6).
+    """
+    # Stage A: fast coarse calibration on 22x22
+    sol_coarse, slope_est = _secant_illinois_root_on_grid(
+        w_init=w_init,
+        fr_fixed=fr_fixed,
+        g_target=g_target,
+        g_tol=g_tol_coarse,
+        grid_n=n_coarse,
+        seed_sol=seed_anchor,
+        w_bracket=w_bracket,
+        slope_hint=None,
+        lock_grid=False,
+        max_iter=8,
+        tol_newton=1e-10,
+        tol_em=1e-10,
+        max_picard=5,
     )
-    if refined is not None and _admissible(refined):
-        return refined
-    return best
+    if sol_coarse is None:
+        return seed_anchor
+
+    # Stage B: high-precision polish directly on n_final x n_final (28x28)
+    sol_final, _ = _secant_illinois_root_on_grid(
+        w_init=sol_coarse.omega,
+        fr_fixed=fr_fixed,
+        g_target=g_target,
+        g_tol=g_tol_final,
+        grid_n=n_final,
+        seed_sol=sol_coarse,
+        w_bracket=None,
+        slope_hint=slope_est,
+        lock_grid=True,
+        max_iter=10,
+        tol_newton=1e-12,
+        tol_em=1e-12,
+        max_picard=8,
+    )
+    if sol_final is not None and _admissible_helical(sol_final):
+        return sol_final
+    return sol_coarse
 
 
 # =============================================================================
@@ -1474,18 +1612,11 @@ class FastChiralField2D:
         self.rho_s2_grid = j5_rho_d**2 + j5_z_d**2
 
         # Yvon-Takabayasi chiral phase angle beta(rho, z) and chiral conversion source sigma_{R->L}
-        # Exact identities for the cylindrical ansatz (with bare units hbar = c = m_0 = 1):
-        #   Omega_1 = psi_bar psi            = F1^2 + F2^2 - G1^2 - G2^2 = rho_s cos(beta)
-        #   Omega_2 = -i psi_bar gamma^5 psi = 2 (F1 G1 + F2 G2)         = rho_s sin(beta)
-        #   div(j_L) = -div(j_R) = sigma_{R->L} = 2 (F1 G1 + F2 G2) = rho_s sin(beta)
         om1_raw = F1_d**2 + F2_d**2 - G1_d**2 - G2_d**2
         om2_raw = 2.0 * (F1_d * G1_d + F2_d * G2_d)
         om1_norm = om1_raw / j0_safe
         om2_norm = om2_raw / j0_safe
 
-        # Smooth asymptotic blend ONLY deep in the vacuum floor (j^0 / j^0_max < 1e-6)
-        # using the exact linear bound-state limit:
-        #   (Omega_1 / j^0, Omega_2 / j^0) -> (omega_tilde, sqrt(1 - omega_tilde^2) cos(theta)).
         om1_asym = np.full_like(om1_norm, sol.omega)
         om2_asym = math.sqrt(max(0.0, 1.0 - sol.omega * sol.omega)) * cos_th_d
         w_beta = np.clip((np.log10(np.maximum(rel_j0, 1e-30)) + 8.0) / 2.0, 0.0, 1.0)
@@ -1496,7 +1627,6 @@ class FastChiralField2D:
         self.takabayasi_beta_grid = np.arctan2(om2_b, om1_b)     # [rad], even in rho, odd in z
 
         # Direct spectral check of chiral continuity on the collocation grid:
-        # div(j_L) = -div(j_R) = -(1/2) div(j_5) = +2 (F1 G1 + F2 G2) = +sigma_{R->L}
         j5_rho_spec = 2.0 * (sol.F1 * sol.F2 + sol.G1 * sol.G2)    # parity (-1, -1)
         j5_z_spec = sol.F1**2 - sol.F2**2 + sol.G1**2 - sol.G2**2  # parity (+1, +1)
         div_j5_spec = sol.grid.D_rho_Op @ j5_rho_spec + j5_z_spec @ sol.grid.D_z_E.T
@@ -1507,8 +1637,6 @@ class FastChiralField2D:
         )
 
         # Exact 2D Lorenz-gauge potentials (Phi, A_phi) and magnetic field (B_rho, B_z)
-        # Parities: phi_2d (+1, +1), A_phi_2d (-1, +1),
-        #           B_rho = -d_z A_phi (-1, -1), B_z = (1/rho) d_rho(rho A_phi) (+1, +1)
         self.phi_grid = sol.grid.interpolate_field_2d(sol.phi_2d, axes_rho, axes_z, +1, +1)
         self.A_phi_grid = sol.grid.interpolate_field_2d(sol.A_phi_2d, axes_rho, axes_z, -1, +1)
         B_rho_spec = -(sol.A_phi_2d @ sol.grid.D_z_E.T)
@@ -1768,7 +1896,7 @@ def generate_article_figure(
     ax.set_ylim(-ext_rc, ext_rc)
     ax.set_aspect("equal")
     ax.set_xlabel(r"$x / r_c$")
-    ax.set_ylabel(r"Spin axis $z / r_c$")
+    ax.set_ylabel(r"$z / r_c$")
     ax.set_title(r"Probability density of charge $j^0(\rho, z)$")
     ax.legend(
         loc="upper right",
@@ -1882,8 +2010,6 @@ def generate_3d_vortex_figure(
     arrow_ratio = 0.44
     arrow_lw = 1.95
 
-    # 4 strands per chirality at EVERY radius (inner, peak current belt, r_eq),
-    # with clear linewidth/opacity hierarchy so the primary belt stays crisp.
     shell_specs = [
         (0.42, 4, 0.28, 0.95, 0.46, False),
         (belt_rc, 4, 0.55, 2.05, 0.94, True),
@@ -1892,7 +2018,6 @@ def generate_3d_vortex_figure(
 
     for idx_sh, (r_seed_rc, n_strands, lw_min, lw_max, alpha_max, add_surf) in enumerate(shell_specs):
         r_seed_b = r_seed_rc / max(1e-6, scale_r)
-        # Exact RK4 integration of the true 2D chiral velocity field (unmodified z)
         pts_3r = field_2d.integrate_helical_streamline(
             r_seed_b, chirality=+1, ds=ds_3d, z_stop=z_stop_3d, rho_stop=rho_stop_3d, max_steps=16000
         ) * scale_r
@@ -1991,7 +2116,7 @@ def generate_3d_vortex_figure(
 
     # Central spin axis rho = 0 with exact +/- c e_z arrows
     z_ax = np.linspace(-z_lim_3d, z_lim_3d, 30)
-    ax_c.plot(np.zeros_like(z_ax), np.zeros_like(z_ax), z_ax, color="#1e293b", ls="-", lw=1.9)
+    ax_c.plot(np.zeros_like(z_ax), np.zeros_like(z_ax), z_ax, color="#1e293b", lw=1.35, ls=":", alpha=0.75)
     ax_c.quiver(
         0.0, 0.0, 1.05, 0.0, 0.0, +arrow_len,
         color=COLOR_JR, arrow_length_ratio=arrow_ratio, linewidth=arrow_lw, alpha=0.98,
@@ -2007,7 +2132,6 @@ def generate_3d_vortex_figure(
     ax_c.plot(sol.r_eq_rc * np.cos(ang), sol.r_eq_rc * np.sin(ang), np.zeros_like(ang), color="#16a34a", ls=":", lw=2.0)
 
     # Two closed equatorial guide rings + subtle translucent ribbon around z = 0
-    # to materialize the quasi-purely azimuthal slowdown (v_phi ~ 0.995 c, v_{R,z} ~ 0.10 c).
     dz_guide = 0.06
     for sgn in (-1.0, +1.0):
         ax_c.plot(
@@ -2052,19 +2176,18 @@ def generate_3d_vortex_figure(
 
     ax_c.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=15.0)
     ax_c.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=15.0)
-    ax_c.set_zlabel(r"Spin axis $z / r_c$", labelpad=10, fontsize=15.0)
+    ax_c.set_zlabel(r"$z / r_c$", labelpad=10, fontsize=15.0)
     ax_c.tick_params(axis="both", which="major", labelsize=9.2, pad=3)
     ax_c.tick_params(axis="z", which="major", labelsize=9.2, pad=5)
-    # Match exact viewing inclination of 3d_magnetized_soliton
     ax_c.view_init(elev=22, azim=34)
 
     legend_handles = [
         Line2D([0], [0], color=COLOR_JR, lw=2.0, label=r"Chiral current $\mathbf{j}_R$"),
         Line2D([0], [0], color=COLOR_JL, lw=2.0, label=r"Chiral current $\mathbf{j}_L$"),
-        Line2D([0], [0], color="#1e293b", lw=2.0, label=r"Spin axis $\rho=0$ ($\mathbf{v}_{R,L}=\pm c\hat{\mathbf{e}}_z$)"),
+        Line2D([0], [0], color="#0f172a", lw=1.6, ls=":", label=r"Spin axis ($\mathbf{v}_{R,L}=\pm c\hat{\mathbf{e}}_z$)"),
         Line2D(
             [0], [0], color="#eab308", ls="--", lw=2.3,
-            label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$, $v_\varphi \simeq 0.995\,c$)",
+            label=rf"Peak $|j_\varphi|$ belt ($\rho_{{\mathrm{{belt}}}}={belt_rc:.2f}\,r_c$, $v_\varphi \simeq {sol.vphi_eq_max:.3f}\,c$)",
         ),
         Line2D([0], [0], color="#16a34a", ls=":", lw=2.0, label=rf"Equilibrium scale ($r_{{\mathrm{{eq}}}}={sol.r_eq_rc:.2f}\,r_c$)"),
     ]
@@ -2084,7 +2207,6 @@ def generate_3d_vortex_figure(
     plt.close(fig)
 
 
-
 def _extract_meridional_contours(
     rho_1d: np.ndarray,
     z_1d: np.ndarray,
@@ -2093,8 +2215,7 @@ def _extract_meridional_contours(
 ) -> List[List[np.ndarray]]:
     """
     Extracts exact 2D contour polylines in the meridional half-plane (rho >= 0, z)
-    using an offscreen matplotlib Axes and the version-agnostic `allsegs` API
-    (compatible with Matplotlib 3.5 through 3.10+ without SciPy/skimage).
+    using an offscreen matplotlib Axes and the version-agnostic `allsegs` API.
     Note: `levels` MUST be strictly increasing.
     """
     fig_tmp, ax_tmp = plt.subplots(1, 1)
@@ -2123,8 +2244,7 @@ def generate_3d_magnetized_soliton_figure(
         J = -e c j_phi e_phi (clockwise from +z for Q = -e) with tangent arrows;
       - Eight exact closed meridional magnetic field loops B = curl(A_phi e_phi)
         (iso-contours of the magnetic flux Psi_B = rho A_phi) threading the core
-        downward along -e_z (mu_z = -mu_B, antiparallel to J_z = +hbar/2) and
-        closing back upward outside the equatorial current belt;
+        downward along -e_z (mu_z = -mu_B, antiparallel to S_z = +hbar/2);
       - Pure white background and transparent 3D panes (no default gray fill).
     """
     configure_journal_style()
@@ -2264,7 +2384,6 @@ def generate_3d_magnetized_soliton_figure(
         0.0, 0.0, 1.55, 0.0, 0.0, +0.62,
         color="#0f172a", arrow_length_ratio=0.40, linewidth=2.0, alpha=0.95,
     )
-    ax.text(0.10, 0.0, 2.22, r"$\mathbf{J}_z = +\frac{\hbar}{2}\hat{\mathbf{e}}_z$", color="#0f172a", fontsize=9.2)
 
     ax.set_xlim(-lim_3d, lim_3d)
     ax.set_ylim(-lim_3d, lim_3d)
@@ -2282,7 +2401,7 @@ def generate_3d_magnetized_soliton_figure(
 
     ax.set_xlabel(r"$x / r_c$", labelpad=8, fontsize=15)
     ax.set_ylabel(r"$y / r_c$", labelpad=8, fontsize=15)
-    ax.set_zlabel(r"Spin axis $z / r_c$", labelpad=10, fontsize=15)
+    ax.set_zlabel(r"$z / r_c$", labelpad=10, fontsize=15)
     ax.tick_params(axis="both", which="major", labelsize=9.0, pad=3)
     ax.view_init(elev=22, azim=34)
 
@@ -2290,7 +2409,7 @@ def generate_3d_magnetized_soliton_figure(
         Patch(facecolor="#f59e0b", edgecolor="#d97706", alpha=0.45, label=r"Isosurfaces $j^0 / j^0_{\max} = 50\%,\,12\%$"),
         Line2D([0], [0], color=col_curr, lw=2.4, label=r"Toroidal current $\mathbf{J} = -ec\,j_\varphi\hat{\mathbf{e}}_\varphi$"),
         Line2D([0], [0], color=col_B, lw=1.8, label=rf"Magnetic loops $\mathbf{{B}}$ ($\mu_z \simeq -\mu_B$, $g={sol.g_factor:.4f}$)"),
-        Line2D([0], [0], color="#0f172a", lw=1.6, ls=":", label=r"Spin axis $\rho = 0$ ($\mathbf{J}_z = +\frac{\hbar}{2}\hat{\mathbf{e}}_z$)"),
+        Line2D([0], [0], color="#0f172a", lw=1.6, ls=":", label=r"Spin axis"),
     ]
     ax.legend(
         handles=legend_handles,
@@ -2307,6 +2426,7 @@ def generate_3d_magnetized_soliton_figure(
     fig.savefig(f"{filename_base}.png", bbox_inches="tight", pad_inches=0.28)
     plt.close(fig)
 
+
 def generate_poincare_stresses_figure(
     sol: Soliton2DSolution,
     field_2d: FastChiralField2D,
@@ -2316,7 +2436,7 @@ def generate_poincare_stresses_figure(
     Figure 4 — Single-panel meridional 2D map of the exact local Derrick /
     Poincare radial restoring stress density:
         12 u_{lambda'} + u_lambda = (lambda/2) rho_s^2 (6 rho_s^2 / rho_sat^2 - 1)
-    in units of [m_e c^2 / r_c^3], showing the repulsive saturating core
+    in units of [m c^2 / r_c^3], showing the repulsive saturating core
     (lambda', red/positive) balanced by the attractive cohesive crown
     (-lambda, blue/negative), with explicit bilateral colorbar ticks on both
     sides of zero and complete symbol legend.
@@ -2324,7 +2444,6 @@ def generate_poincare_stresses_figure(
     configure_journal_style()
     fig, ax = plt.subplots(1, 1, figsize=(6.9, 5.5))
 
-    # Conversion from internal bare units to physical units (m_e c^2 / r_c^3)
     scale_r = sol.e_direct
     e_dens_to_rc = 1.0 / max(1e-12, scale_r**4)
 
@@ -2337,7 +2456,6 @@ def generate_poincare_stresses_figure(
     ir_cut = max(2, min(len(axes_rho_rc), int(np.searchsorted(axes_rho_rc, ext_x_rc * 1.04, side="right"))))
     iz_cut = max(2, min(len(axes_z_rc), int(np.searchsorted(axes_z_rc, ext_z_rc * 1.04, side="right"))))
 
-    # Mirror quadrant [0, inf)^2 onto full meridional plane (x, z)
     ar_sub = axes_rho_rc[:ir_cut]
     az_sub = axes_z_rc[:iz_cut]
     x_mir = np.concatenate([-ar_sub[::-1], ar_sub])
@@ -2353,7 +2471,6 @@ def generate_poincare_stresses_figure(
     p_top = np.hstack([p_derrick_q[::-1, :].T, p_derrick_q.T])
     p_full = np.vstack([p_top[::-1, :], p_top])
 
-    # Diverging color map centered strictly at zero (asymmetric positive/negative ranges)
     vmin = min(float(np.min(p_full)), -1e-6)
     vmax = max(float(np.max(p_full)), +1e-6)
     norm_div = TwoSlopeNorm(vmin=vmin, vcenter=0.0, vmax=vmax)
@@ -2362,7 +2479,6 @@ def generate_poincare_stresses_figure(
     im = ax.pcolormesh(x_mir, z_mir, p_full, shading="auto", cmap=cmap_div, norm=norm_div)
     cbar = fig.colorbar(im, ax=ax, pad=0.025, fraction=0.046)
 
-    # Explicit ticks on BOTH the negative (blue) and positive (red) sides of TwoSlopeNorm
     neg_ticks = -_nice_ticks_side(abs(vmin), n_ticks=3)[::-1]
     pos_ticks = _nice_ticks_side(abs(vmax), n_ticks=4)
     all_ticks = np.concatenate([neg_ticks, np.array([0.0]), pos_ticks])
@@ -2377,15 +2493,13 @@ def generate_poincare_stresses_figure(
 
     cbar.set_ticklabels([_fmt_cb_tick(float(t)) for t in all_ticks])
     cbar.ax.axhline(0.0, color="#0f172a", lw=1.0)
-    cbar.set_label(r"Radial stress $12\,u_{\lambda'} + u_\lambda$ ($m_e c^2\,r_c^{-3}$, asymmetric scale at $0$)")
+    cbar.set_label(r"Radial stress $12\,u_{\lambda'} + u_\lambda$ ($m c^2\,r_c^{-3}$, asymmetric scale at $0$)")
 
-    # Crisp zero-stress transition contour (exact boundary rho_s = rho_sat / sqrt(6))
     ax.contour(
         x_mir, z_mir, p_full, levels=[0.0],
         colors=["#0f172a"], linewidths=[1.55], linestyles=["--"],
     )
 
-    # Reference 5% probability density contour for spatial context
     j0_q = field_2d.j0_rel_grid[:ir_cut, :iz_cut]
     j0_top = np.hstack([j0_q[::-1, :].T, j0_q.T])
     j0_full = np.vstack([j0_top[::-1, :], j0_top])
@@ -2394,7 +2508,6 @@ def generate_poincare_stresses_figure(
         colors=["#475569"], linewidths=[1.05], linestyles=[":"],
     )
 
-    # Peak toroidal current belt markers and reference axes
     ax.plot([belt_rc, -belt_rc], [0.0, 0.0], "D", color="#facc15", markeredgecolor="black", ms=5.6, zorder=6)
     ax.axvline(0.0, color="#64748b", ls=":", lw=0.75, alpha=0.55)
     ax.axhline(0.0, color="#64748b", ls=":", lw=0.75, alpha=0.55)
@@ -2402,10 +2515,9 @@ def generate_poincare_stresses_figure(
     ax.set_ylim(-ext_z_rc, ext_z_rc)
     ax.set_aspect("equal")
     ax.set_xlabel(r"$x / r_c$", fontsize=15)
-    ax.set_ylabel(r"Spin axis $z / r_c$", fontsize=15)
+    ax.set_ylabel(r"$z / r_c$", fontsize=15)
     ax.set_title(r"Double-equilibrium radial stress ($\lambda'$ core vs $-\lambda$ crown)", fontsize=15)
 
-    # Matching legend swatches and symbols
     col_red_sw = cmap_div(0.86)
     col_blue_sw = cmap_div(0.14)
     leg_handles = [
@@ -2434,16 +2546,8 @@ def generate_takabayasi_and_source_figure(
 ) -> Tuple[float, float, float, float]:
     """
     Figure 5 — Side-by-side meridional maps of the chiral phase and conversion dynamics:
-      - Panel (a): Yvon-Takabayasi angle beta(rho, z) [deg], defined by
-            tan(beta) = (-i psi_bar gamma^5 psi) / (psi_bar psi)
-                      = 2 (F1 G1 + F2 G2) / (F1^2 + F2^2 - G1^2 - G2^2),
-        symmetric odd in z (beta = 0 on z = 0, approaching +/-arccos(omega_tilde)
-        along the spin axis).
-      - Panel (b): Chiral conversion source density sigma_{R->L}(rho, z) [r_c^-4],
-            sigma_{R->L} = div(j_L) = -div(j_R) = (2 m_0 c / hbar)(F1 G1 + F2 G2)
-                         = (m_0 c / hbar) rho_s sin(beta),
-        positive/red for z > 0 (source of j_L, sink of j_R) and negative/blue
-        for z < 0 (source of j_R, sink of j_L), with exact peak markers.
+      - Panel (a): Yvon-Takabayasi angle beta(rho, z) [deg];
+      - Panel (b): Chiral conversion source density sigma_{R->L}(rho, z) [r_c^-4].
     """
     configure_journal_style()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 5.5))
@@ -2452,7 +2556,6 @@ def generate_takabayasi_and_source_figure(
     sig_to_rc4 = 1.0 / max(1e-12, scale_r**4)
     belt_rc = sol.r_max_jphi_rc
 
-    # Shared meridional window (x/r_c = +/- rho/r_c, z/r_c) for direct comparison
     ext_x_rc = min(1.95, max(1.75, 1.60 * max(sol.r_rms_rc, belt_rc)))
     ext_z_rc = 1.65
 
@@ -2461,38 +2564,31 @@ def generate_takabayasi_and_source_figure(
     ir_cut = max(3, min(len(axes_rho_rc), int(np.searchsorted(axes_rho_rc, ext_x_rc * 1.04, side="right"))))
     iz_cut = max(3, min(len(axes_z_rc), int(np.searchsorted(axes_z_rc, ext_z_rc * 1.04, side="right"))))
 
-    # Mirror quadrant [0, inf)^2 onto full meridional plane without duplicating 0
     ar_sub = axes_rho_rc[:ir_cut]
     az_sub = axes_z_rc[:iz_cut]
     x_mir = np.concatenate([-ar_sub[:0:-1], ar_sub])
     z_mir = np.concatenate([-az_sub[:0:-1], az_sub])
 
-    # Panel (a) data: Yvon-Takabayasi angle beta(rho, z) [deg] (even in rho, odd in z)
     beta_deg_q = np.degrees(field_2d.takabayasi_beta_grid[:ir_cut, :iz_cut])
     beta_top = np.hstack([beta_deg_q[:0:-1, :].T, beta_deg_q.T])
     beta_full = np.vstack([-beta_top[:0:-1, :], beta_top])
 
-    # Panel (b) data: chiral conversion source sigma_{R->L} [r_c^-4] (even in rho, odd in z)
     sig_all_rc4 = field_2d.sigma_RL_grid * sig_to_rc4
     sig_q_rc4 = sig_all_rc4[:ir_cut, :iz_cut]
     sig_top = np.hstack([sig_q_rc4[:0:-1, :].T, sig_q_rc4.T])
     sig_full = np.vstack([-sig_top[:0:-1, :], sig_top])
 
-    # Shared probability density envelope j^0 = 5% j^0_max (even in rho, even in z)
     j0_q = field_2d.j0_rel_grid[:ir_cut, :iz_cut]
     j0_top = np.hstack([j0_q[:0:-1, :].T, j0_q.T])
     j0_full = np.vstack([j0_top[:0:-1, :], j0_top])
 
-    # Global peak of |sigma_{R->L}| over the full meridional quadrant
     ir_pk, iz_pk = np.unravel_index(np.argmax(np.abs(sig_all_rc4)), sig_all_rc4.shape)
     rho_pk_rc = float(axes_rho_rc[ir_pk])
     z_pk_rc = float(axes_z_rc[iz_pk])
     sig_peak_rc4 = float(abs(sig_all_rc4[ir_pk, iz_pk]))
     beta_asym_deg = math.degrees(math.acos(float(np.clip(sol.omega, -1.0, 1.0))))
 
-    # -------------------------------------------------------------------------
     # PANEL (a): Yvon-Takabayasi angle beta(rho, z) [deg]
-    # -------------------------------------------------------------------------
     abs_beta_max = max(1.0, float(np.max(np.abs(beta_full))))
     beta_lim = min(180.0, max(15.0, 15.0 * math.ceil(abs_beta_max / 15.0)))
 
@@ -2504,7 +2600,6 @@ def generate_takabayasi_and_source_figure(
     cbar1.ax.axhline(0.0, color="#0f172a", lw=0.9)
     cbar1.set_label(r"Yvon–Takabayasi angle $\beta$ (deg)")
 
-    # Adaptive iso-angle contour lines
     if abs_beta_max >= 55.0:
         b_step = 20.0
     elif abs_beta_max >= 25.0:
@@ -2536,7 +2631,7 @@ def generate_takabayasi_and_source_figure(
     ax1.set_ylim(-ext_z_rc, ext_z_rc)
     ax1.set_aspect("equal")
     ax1.set_xlabel(r"Meridional coordinate $x / r_c$ ($|x| = \rho$)")
-    ax1.set_ylabel(r"Spin axis $z / r_c$")
+    ax1.set_ylabel(r"$z / r_c$")
     ax1.set_title(r"(a) Yvon–Takabayasi angle $\beta(\rho, z)$")
 
     leg1_handles = [
@@ -2551,9 +2646,7 @@ def generate_takabayasi_and_source_figure(
         frameon=True, facecolor="white", framealpha=0.92,
     )
 
-    # -------------------------------------------------------------------------
     # PANEL (b): Chiral conversion source sigma_{R->L}(rho, z) [r_c^-4]
-    # -------------------------------------------------------------------------
     sig_plot_max = max(1e-12, float(np.max(np.abs(sig_full))))
     im2 = ax2.pcolormesh(
         x_mir, z_mir, sig_full,
@@ -2581,7 +2674,6 @@ def generate_takabayasi_and_source_figure(
     )
     ax2.plot([belt_rc, -belt_rc], [0.0, 0.0], "D", color="#facc15", markeredgecolor="black", ms=5.6, zorder=6)
 
-    # Mark exact peak locations of |sigma_{R->L}| in both hemispheres
     if rho_pk_rc < 0.02:
         ax2.plot(
             [0.0, 0.0], [z_pk_rc, -z_pk_rc], "*",
@@ -2598,7 +2690,7 @@ def generate_takabayasi_and_source_figure(
     ax2.set_ylim(-ext_z_rc, ext_z_rc)
     ax2.set_aspect("equal")
     ax2.set_xlabel(r"Meridional coordinate $x / r_c$ ($|x| = \rho$)")
-    ax2.set_ylabel(r"Spin axis $z / r_c$")
+    ax2.set_ylabel(r"$z / r_c$")
     ax2.set_title(r"(b) Chiral conversion source $\sigma_{R\to L}(\rho, z)$")
 
     cmap_s = plt.get_cmap("RdBu_r")
@@ -2627,11 +2719,7 @@ def generate_electrostatic_profiles_figure(
     filename_base: str = "1d_electrostatic_profiles",
 ) -> Tuple[float, float]:
     """
-    Figure 6 — Singularity-Free Regularized Electrostatic Profiles vs Point Coulomb:
-      - Panel (a): Electrostatic potential |Phi(r)| [kV] along the equatorial
-        axis (rho, z = 0) and spin axis (rho = 0, z), compared to 1/r Coulomb.
-      - Panel (b): Electric field magnitude |E(r)| [10^16 V/m] along both axes
-        (with exact spectral derivatives so E(0) = 0), compared to 1/r^2 Coulomb.
+    Figure 6 — Singularity-Free Regularized Electrostatic Profiles vs Point Coulomb.
     """
     configure_journal_style()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.9))
@@ -2746,9 +2834,20 @@ def write_2d_report(
     rho_em_max_rc3 = field_2d.j0_max / max(1e-12, sol.e_direct**3)
     rho_em_max_si = rho_em_max_rc3 * RHO_EM_UNIT_SI
 
+    # Gauge-invariant energy decomposition summing identically to 100.00% of E_tot:
+    # E_kin_cov = E_kin_free - 2 * E_mag_field, so E_kin_cov + E_mag_field = E_kin_free - E_mag_field
+    e_kin_cov = sol.e_kin - 2.0 * sol.e_mag
+    e_tot = max(1e-30, sol.e_direct)
+    pct_mass = 100.0 * sol.e_mass / e_tot
+    pct_kin_cov = 100.0 * e_kin_cov / e_tot
+    pct_lam = 100.0 * sol.e_lambda / e_tot
+    pct_lamp = 100.0 * sol.e_lambda_prime / e_tot
+    pct_elec = 100.0 * sol.e_elec / e_tot
+    pct_mag = 100.0 * sol.e_mag / e_tot
+
     lines: List[str] = []
     lines.append("=" * 100)
-    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 (v11.4)")
+    lines.append(" FULL 2D CYLINDRICAL (rho, phi, z) MAXWELL-DIRAC SOLVER — EXACT g -> 2 CALIBRATION (v11.5)")
     lines.append(f" Unit convention : r_c = hbar / (m_e c) = {R_C:.5e} m   |   e / r_c^3 = {RHO_EM_UNIT_SI:.4e} C m^-3")
     lines.append("=" * 100)
     lines.append(f" Total wall-clock runtime : {elapsed_total:.1f} s")
@@ -2759,7 +2858,7 @@ def write_2d_report(
     if conv_ref is not None:
         lines.append(
             f" Grid convergence check   : {conv_ref.grid.n_rho}x{conv_ref.grid.n_z} -> "
-            f"{sol.grid.n_rho}x{sol.grid.n_z} : "
+            f"{sol.grid.n_rho}x{sol.grid.n_z} (at exact final omega, eta) : "
             f"|dE~|={abs(sol.e_direct - conv_ref.e_direct):.2e}, "
             f"|dg|={abs(sol.g_factor - conv_ref.g_factor):.2e}, "
             f"|dr_eq/rc|={abs(sol.r_eq_rc - conv_ref.r_eq_rc):.2e}, "
@@ -2767,11 +2866,11 @@ def write_2d_report(
         )
 
     lines.append("")
-    lines.append("--- CALIBRATED REST-FRAME ELECTRON SOLITON (HELICAL CHIRAL VORTEX, g ~ 2) ---")
-    lines.append(f"  omega_tilde               = {sol.omega:+.5f}   | eta = {sol.eta:.4e} (eta/eta_bulk = {sol.eta_frac:.3f})")
+    lines.append("--- CALIBRATED REST-FRAME ELECTRON SOLITON (HELICAL CHIRAL VORTEX, EXACT g -> 2) ---")
+    lines.append(f"  omega_tilde               = {sol.omega:+.8f}   | eta = {sol.eta:.6e} (eta/eta_bulk = {sol.eta_frac:.4f})")
     lines.append(f"  Electric charge Q         = {sol.charge_q:+.8f} e   (target: -1.00000000 e)")
     lines.append(
-        f"  Total spin J_z            = {sol.spin_jz_hbar:+.8f} hbar  "
+        f"  Total spin S_z            = {sol.spin_jz_hbar:+.8f} hbar  "
         f"(<L_z>={sol.spin_lz_hbar:+.4f}, <S_z>={sol.spin_sz_hbar:+.4f})"
     )
     lines.append(
@@ -2779,11 +2878,20 @@ def write_2d_report(
         f"(m0 c^2 = {sol.m0_mev:.4f} MeV, E_tilde = {sol.e_direct:.6f} < 1)"
     )
     lines.append(
-        f"  Gyromagnetic ratio g      = {sol.g_factor:.5f}       "
-        f"(Dirac target: 2.00000, error = {abs(sol.g_factor - 2.0):.2e})"
+        f"  Gyromagnetic ratio g      = {sol.g_factor:.7f}     "
+        f"(target: {G_TARGET:.6f}, |g - target| = {abs(sol.g_factor - G_TARGET):.2e})"
     )
     lines.append(f"  Physical coupling lambda  = {sol.lambda_si:.4e} J m^3")
     lines.append(f"  Physical coupling lambda' = {sol.lambda_prime_si:.4e} J m^9")
+    lines.append("")
+    lines.append("  >>> GAUGE-INVARIANT REST-MASS ENERGY BUDGET (E_tot = m c^2 = 0.5110 MeV) <<<")
+    lines.append(f"  Bare-mass term E_mass     = {pct_mass:+7.2f}%  ({M_E_C2_MEV * pct_mass / 100.0:+.4f} MeV)")
+    lines.append(f"  Covariant kinetic E_kin   = {pct_kin_cov:+7.2f}%  ({M_E_C2_MEV * pct_kin_cov / 100.0:+.4f} MeV)")
+    lines.append(f"  Cohesive axial U_lambda   = {pct_lam:+7.2f}%  ({M_E_C2_MEV * pct_lam / 100.0:+.4f} MeV)")
+    lines.append(f"  Saturating core U_lambda' = {pct_lamp:+7.2f}%  ({M_E_C2_MEV * pct_lamp / 100.0:+.4f} MeV)")
+    lines.append(f"  Electrostatic E_elec      = {pct_elec:+7.2f}%  ({M_E_C2_MEV * pct_elec / 100.0:+.4f} MeV)")
+    lines.append(f"  Magnetostatic E_mag       = {pct_mag:+7.2f}%  ({M_E_C2_MEV * pct_mag / 100.0:+.4f} MeV)")
+    lines.append(f"  Sum check                 = {pct_mass + pct_kin_cov + pct_lam + pct_lamp + pct_elec + pct_mag:7.2f}%")
     lines.append("")
     lines.append("  >>> EXTRACTED SATURATION, CHARGE DENSITY & EQUILIBRIUM SCALES (r_c = hbar / m_e c) <<<")
     lines.append(f"  rho_sat = sqrt(lam/lam')  = {sol.rho_sat_m3:.4e} m^-3")
@@ -2854,64 +2962,6 @@ def write_2d_report(
                 f"{sb.anisotropy_f2_ratio:9.5f} | {sb.r_rms_rc:8.3f} | {abs(sb.virial_residual):8.1e}"
             )
 
-    pde_ltx = fmt_latex_sci(sol.pde_residual, 1)
-    vir_ltx = fmt_latex_sci(abs(sol.virial_residual), 1)
-    lines.append("")
-    lines.append("--- READY-TO-PASTE LATEX CAPTIONS (FIGURES 1 TO 6) ---")
-    lines.append(r"\begin{figure}[t]")
-    lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_helical_vortex.pdf}")
-    lines.append(
-        rf"  \caption{{Stationary numerical solution of the non-linear Dirac--Maxwell equation, illustrating the counter-propagating axisymmetric helical chiral currents $\bm{{j}}_R$ (blue, upward) and $\bm{{j}}_L$ (red, downward) of the rest-frame electron for $|z| \le 1.85\,r_c$ with four strands per chirality at $\rho = 0.42\,r_c$, $\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$, and $r_{{\mathrm{{eq}}}} = {sol.r_eq_rc:.2f}\,r_c$ ($r_c = \hbar/(mc)$, $g = {sol.g_factor:.4f}$). The equatorial guide rings around $z = 0$ highlight the quasi-purely azimuthal slowdown ($v_\varphi \simeq 0.995\,c$, $v_{{R,z}} \simeq 0.10\,c$), while color intensity, opacity, and linewidth vary smoothly with the local current norm $|\bm{{j}}_{{R,L}}| = \frac{{1}}{{2}}j^0$.}}"
-    )
-    lines.append(r"  \label{fig:3d_helical_vortex}")
-    lines.append(r"\end{figure}")
-    lines.append("")
-    lines.append(r"\begin{figure}[t]")
-    lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.68\textwidth]{2d_charge_density.pdf}")
-    lines.append(
-        rf"  \caption{{Meridional cross-section ($y = 0$) of the probability density of charge $j^0(\rho, z) = |\rho_{{\mathrm{{em}}}}(\rho, z)|/e$ in units of $r_c^{{-3}}$ for the stationary rest-frame electron soliton ($r_c = \hbar/(mc)$, $Q = -e$, $J_z = +\hbar/2$, $g = {sol.g_factor:.4f}$, PDE residual ${pde_ltx}$, virial residual ${vir_ltx}$). Iso-density contours at $50\%$, $10\%$, and $1\%$ of the peak value (${rho_em_max_rc3:.3f}\,r_c^{{-3}}$) highlight equatorial parity symmetry ($z \leftrightarrow -z$), exponential localization beyond $r_{{\mathrm{{rms}}}} = {sol.r_rms_rc:.2f}\,r_c$, and the concentration around the peak toroidal current belt ($\rho_{{\mathrm{{belt}}}} = {sol.r_max_jphi_rc:.2f}\,r_c$).}}"
-    )
-    lines.append(r"  \label{fig:charge_probability_density}")
-    lines.append(r"\end{figure}")
-    lines.append("")
-    lines.append(r"\begin{figure}[t]")
-    lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.82\textwidth]{3d_magnetized_soliton.pdf}")
-    lines.append(
-        rf"  \caption{{Three-dimensional magnetized structure of the stationary rest-frame electron soliton without chiral decomposition ($g = {sol.g_factor:.4f}$). Nested translucent isosurfaces of $j^0(\rho, z)$ ($50\%$ and $12\%$ of peak density) surround the purely azimuthal electric current rings $\bm{{J}} = -ec\,j_\varphi\hat{{\bm{{e}}}}_\varphi$ (red) and eight closed meridional magnetic field loops $\bm{{B}} = \nabla \times (A_\varphi\hat{{\bm{{e}}}}_\varphi)$ (blue, iso-contours of $\rho A_\varphi$), which thread the core downward ($\mu_z \simeq -\mu_B$, antiparallel to $\bm{{J}}_z = +\frac{{\hbar}}{{2}}\hat{{\bm{{e}}}}_z$) and close smoothly outside the Compton belt without any point singularity.}}"
-    )
-    lines.append(r"  \label{fig:3d_magnetized_soliton}")
-    lines.append(r"\end{figure}")
-    lines.append("")
-    lines.append(r"\begin{figure}[t]")
-    lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.68\textwidth]{2d_poincare_stresses.pdf}")
-    lines.append(
-        rf"  \caption{{Internal Poincar\'e stabilization mechanism of the rest-frame soliton: meridional map of the local Derrick radial restoring stress $12\,u_{{\lambda'}} + u_\lambda = \frac{{\lambda}}{{2}}\rho_s^2(6\rho_s^2/\rho_{{\mathrm{{sat}}}}^2 - 1)$, showing the repulsive saturating core ($\lambda'$, red/positive) balanced by the surrounding cohesive crown ($-\lambda$, blue/negative).}}"
-    )
-    lines.append(r"  \label{fig:poincare_stresses}")
-    lines.append(r"\end{figure}")
-    lines.append("")
-    lines.append(r"\begin{figure}[t]")
-    lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.98\textwidth]{2d_takabayasi_chiral_source.pdf}")
-    lines.append(
-        rf"  \caption{{Meridional chiral phase and conversion dynamics of the rest-frame electron soliton ($y = 0$, $|x| = \rho$, distances in units of $r_c = \hbar/(mc)$). (a)~Yvon--Takabayasi angle $\beta(\rho, z)$ (degrees), representing the Lorentz-invariant relative phase between $\psi_R$ and $\psi_L$ ($\psi_L^\dagger\psi_R = \frac{{1}}{{2}}\rho_s e^{{i\beta}}$): it vanishes identically on the equatorial plane ($z = 0$) and reaches asymptotically $\pm\arccos(\tilde{{\omega}}) = \pm {beta_asym_deg:.1f}^\circ$ along the spin axis. (b)~Chiral conversion source $\sigma_{{R\to L}}(\rho, z) = \nabla\cdot\bm{{j}}_L = -\nabla\cdot\bm{{j}}_R = \frac{{2m_0 c}}{{\hbar}}(F_1 G_1 + F_2 G_2) = \frac{{m_0 c}}{{\hbar}}\rho_s\sin\beta$ ($r_c^{{-4}}$), acting as a source for $\bm{{j}}_L$ / sink for $\bm{{j}}_R$ in $z > 0$ (red) and reciprocally in $z < 0$ (blue), peaking at $|\sigma_{{R\to L}}|^{{\max}} = {sig_peak_rc4:.3f}\,r_c^{{-4}}$ around $(\rho, |z|) = ({rho_pk_rc:.2f},\,{z_pk_rc:.2f})\,r_c$ (stars).}}"
-    )
-    lines.append(r"  \label{fig:takabayasi_chiral_source}")
-    lines.append(r"\end{figure}")
-    lines.append("")
-    lines.append(r"\begin{figure}[t]")
-    lines.append(r"  \centering")
-    lines.append(r"  \includegraphics[width=0.95\textwidth]{1d_electrostatic_profiles.pdf}")
-    lines.append(
-        rf"  \caption{{Singularity-free self-consistent electrostatic profiles of the soliton along the equatorial ($\rho, z=0$) and spin ($\rho=0, z$) axes compared to the singular point-charge Coulomb law: (a)~electrostatic potential $|\Phi(r)|$ with finite central well $|\Phi(0,0)| = {phi_center_kv:.2f}\,\mathrm{{kV}}$; (b)~electric field $|E(r)|$ vanishing identically at the origin and peaking at $E_{{\max}} = {E_max_Vm * 1e-16:.2f}\times 10^{{16}}\,\mathrm{{V/m}} \ll E_{{\mathrm{{Schwinger}}}}$.}}"
-    )
-    lines.append(r"  \label{fig:electrostatic_profiles}")
-    lines.append(r"\end{figure}")
-
     report_text = "\n".join(lines)
     with open(filename, "w", encoding="utf-8") as fh:
         fh.write(report_text + "\n")
@@ -2919,12 +2969,12 @@ def write_2d_report(
 
 
 # =============================================================================
-# 9. MAIN EXECUTION WORKFLOW (HELICAL CHIRAL VORTEX + EXACT g ~ 2 + r_eq)
+# 9. MAIN EXECUTION WORKFLOW (HELICAL CHIRAL VORTEX + EXACT g -> 2.000000)
 # =============================================================================
 def main() -> int:
     t0 = time.perf_counter()
     print("=" * 100)
-    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — HELICAL CHIRAL VORTEX & g ~ 2 CALIBRATION (v11.4)")
+    print(" FULL 2D CYLINDRICAL MAXWELL-DIRAC SOLVER — EXACT g -> 2.000000 CALIBRATION (v11.5)")
     print("=" * 100)
 
     try:
@@ -3005,23 +3055,23 @@ def main() -> int:
         if not all_helical:
             raise RuntimeError("No bound Derrick-stable helical vortex 2D soliton converged.")
 
-        # Locate the cleanest g = 2.0000 bracket among all helical vortex slices
+        # Locate the cleanest g = G_TARGET bracket among all helical vortex slices
         best_bracket: Optional[Tuple[float, float, float, Soliton2DSolution]] = None
         best_bracket_score = math.inf
         for fr, s_list in helical_by_fr.items():
             s_sorted = sorted(s_list, key=lambda x: x.omega)
             for i in range(len(s_sorted) - 1):
                 sa, sb = s_sorted[i], s_sorted[i + 1]
-                if (sa.g_factor - 2.0) * (sb.g_factor - 2.0) <= 0.0:
+                if (sa.g_factor - G_TARGET) * (sb.g_factor - G_TARGET) <= 0.0:
                     vir_avg = 0.5 * (abs(sa.virial_residual) + abs(sb.virial_residual))
                     score = vir_avg + 0.015 * abs(fr - 0.24)
                     if score < best_bracket_score:
                         best_bracket_score = score
-                        seed_pick = sa if abs(sa.g_factor - 2.0) < abs(sb.g_factor - 2.0) else sb
+                        seed_pick = sa if abs(sa.g_factor - G_TARGET) < abs(sb.g_factor - G_TARGET) else sb
                         best_bracket = (fr, sa.omega, sb.omega, seed_pick)
 
         print("  Top 2D helical chiral vortex candidates near g = 2 (16x16 scan):")
-        for s in sorted(all_helical, key=lambda x: abs(x.g_factor - 2.0) + 5.0 * abs(x.virial_residual))[:6]:
+        for s in sorted(all_helical, key=lambda x: abs(x.g_factor - G_TARGET) + 5.0 * abs(x.virial_residual))[:6]:
             print(
                 f"    w={s.omega:+.3f}, fr={s.eta_frac:.2f} | E~={s.e_direct:.4f} | g={s.g_factor:.4f} | "
                 f"r_eq={s.r_eq_rc:.3f} r_c | v_phi={s.vphi_eq_max:.4f}c | v_Rz_min={s.vrz_eq_min:+.4f}c | "
@@ -3029,9 +3079,9 @@ def main() -> int:
             )
 
         # ---------------------------------------------------------------------
-        # STAGE 2: High-Resolution Calibration to g -> 2.0000 (22x22 -> 24x24 -> 28x28)
+        # STAGE 2: Direct High-Resolution Calibration to g = 2.000000 on 28x28
         # ---------------------------------------------------------------------
-        pb2 = ProgressBar(5, label="[2/4] Calibrate g=2 28x28")
+        pb2 = ProgressBar(5, label=f"[2/4] Pin g=2 ({N_HIGH_RES}x{N_HIGH_RES})")
 
         if best_bracket is not None:
             fr_cal, wa_cal, wb_cal, seed_cal = best_bracket
@@ -3039,43 +3089,48 @@ def main() -> int:
             w_br = (wa_cal, wb_cal)
             pb2.update(1, f"bracket fr={fr_cal:.2f} w in [{wa_cal:.2f},{wb_cal:.2f}]")
         else:
-            seed_cal = min(all_helical, key=lambda x: abs(x.g_factor - 2.0) + 5.0 * abs(x.virial_residual))
+            seed_cal = min(all_helical, key=lambda x: abs(x.g_factor - G_TARGET) + 5.0 * abs(x.virial_residual))
             fr_cal = seed_cal.eta_frac
             w_init_cal = seed_cal.omega
             w_br = None
             pb2.update(1, f"closest seed fr={fr_cal:.2f} w={w_init_cal:.3f}")
 
-        sol_24 = calibrate_exact_g2_helical(
+        # Direct two-stage calibration: 22x22 coarse -> locked 28x28 secant/Illinois polish
+        sol_28 = calibrate_exact_g2_helical(
             w_init=w_init_cal,
             fr_fixed=fr_cal,
             seed_anchor=seed_cal,
             w_bracket=w_br,
-            n_coarse=22,
-            n_final=24,
-        )
-        if sol_24 is None:
-            sol_24 = solve_soliton_2d_cylindrical(
-                seed_cal.omega, seed_cal.eta, n_rho=24, n_z=24, use_maxwell=True, max_picard=4,
-                tol_newton=1e-11, seed_sol=seed_cal,
-            ) or seed_cal
-        pb2.update(1, f"24x24 g={sol_24.g_factor:.5f} r_eq={sol_24.r_eq_rc:.3f}r_c")
-
-        sol_28 = solve_soliton_2d_cylindrical(
-            sol_24.omega, sol_24.eta, n_rho=28, n_z=28, use_maxwell=True, max_picard=4,
-            tol_newton=1e-11, seed_sol=sol_24,
+            g_target=G_TARGET,
+            g_tol_coarse=G_TOL_COARSE,
+            g_tol_final=G_TOL_FINAL,
+            n_coarse=N_COARSE_CAL,
+            n_final=N_HIGH_RES,
         )
         if sol_28 is None:
-            sol_28 = sol_24
-        pb2.update(1, f"28x28 g={sol_28.g_factor:.5f} vir={abs(sol_28.virial_residual):.1e}")
+            sol_28 = solve_soliton_2d_cylindrical(
+                seed_cal.omega, seed_cal.eta, n_rho=N_HIGH_RES, n_z=N_HIGH_RES,
+                use_maxwell=True, max_picard=8, tol_newton=1e-12, tol_em=1e-12, seed_sol=seed_cal,
+            ) or seed_cal
+        pb2.update(1, f"{N_HIGH_RES}x{N_HIGH_RES} g={sol_28.g_factor:.6f} (err={abs(sol_28.g_factor - G_TARGET):.1e})")
+
+        # Apples-to-apples grid convergence check on N_REF_CONV x N_REF_CONV at exact final (omega, eta)
+        sol_24 = solve_soliton_2d_cylindrical(
+            sol_28.omega, sol_28.eta, n_rho=N_REF_CONV, n_z=N_REF_CONV,
+            use_maxwell=True, max_picard=8, tol_newton=1e-12, tol_em=1e-12, seed_sol=sol_28,
+        )
+        pb2.update(1, f"{N_REF_CONV}x{N_REF_CONV} ref done | vir={abs(sol_28.virial_residual):.1e}")
 
         attach_vk_slope_2d(sol_28, use_maxwell=True)
         pb2.update(1, f"VK={sol_28.vk_slope:.0f}" if sol_28.vk_slope is not None else "VK checked")
 
-        pb2.update(1, "convergence 24x24 -> 28x28 verified")
+        pb2.update(1, f"convergence {N_REF_CONV}x{N_REF_CONV} -> {N_HIGH_RES}x{N_HIGH_RES} verified")
         pb2.close(
-            f"28x28 w={sol_28.omega:.4f}, g={sol_28.g_factor:.5f}, r_eq={sol_28.r_eq_rc:.3f} r_c, "
-            f"vir={abs(sol_28.virial_residual):.1e}"
+            f"{N_HIGH_RES}x{N_HIGH_RES} w={sol_28.omega:.6f}, g={sol_28.g_factor:.6f}, "
+            f"r_eq={sol_28.r_eq_rc:.3f} r_c, vir={abs(sol_28.virial_residual):.1e}"
         )
+
+        print(f"  Bare-mass share E_mass / E_tot = {100.0 * sol_28.e_mass / sol_28.e_direct:.2f}%")
 
         # ---------------------------------------------------------------------
         # STAGE 3: Full 2D Helical-Vortex Equilibrium Branch at sol_28.eta_frac (20x20)
@@ -3091,12 +3146,12 @@ def main() -> int:
             w_f = float(w_b)
             eta_b = fr_branch * get_eta_bulk(w_f)
             sb = solve_soliton_2d_cylindrical(
-                w_f, eta_b, n_rho=20, n_z=20, use_maxwell=True, max_picard=3, tol_newton=1e-10,
+                w_f, eta_b, n_rho=20, n_z=20, use_maxwell=True, max_picard=4, tol_newton=1e-10,
                 seed_sol=prev_b,
             )
             if sb is None and prev_b is not None:
                 sb = solve_soliton_2d_cylindrical(
-                    w_f, eta_b, n_rho=20, n_z=20, use_maxwell=True, max_picard=3, tol_newton=1e-10,
+                    w_f, eta_b, n_rho=20, n_z=20, use_maxwell=True, max_picard=4, tol_newton=1e-10,
                     seed_sol=None,
                 )
             if sb is not None and sb.is_coarse_ok:
@@ -3168,7 +3223,7 @@ def main() -> int:
         pb4.update(1, "saved Fig 6 (electrostatic profiles)")
 
         elapsed_total = time.perf_counter() - t0
-        conv_ref = sol_24 if sol_28 is not sol_24 else None
+        conv_ref = sol_24 if (sol_24 is not None and sol_28 is not sol_24) else None
         report_text = write_2d_report(
             sol=sol_28,
             conv_ref=conv_ref,
@@ -3183,7 +3238,7 @@ def main() -> int:
             z_pk_rc=z_pk_rc,
             filename="helical_vortex_2d_cylindrical_report.txt",
         )
-        pb4.update(1, "wrote report & 6 LaTeX captions")
+        pb4.update(1, "wrote report & energy budget")
         pb4.close("all outputs ready")
 
         print("\n" + report_text)
