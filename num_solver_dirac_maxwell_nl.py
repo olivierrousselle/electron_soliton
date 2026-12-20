@@ -2195,7 +2195,7 @@ def generate_3d_vortex_figure(
         handles=legend_handles,
         loc="upper left",
         bbox_to_anchor=(0.01, 1.01),
-        fontsize=10.2,
+        fontsize=12,
         frameon=True,
         facecolor="white",
         framealpha=0.92,
